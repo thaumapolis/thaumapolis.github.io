@@ -85,6 +85,7 @@ REPOS = [
     "harmonic-loom",
     "tidescope",
     "keystone",
+    "handpress",
 ]
 # One colour per project, keyed by repo so a rename is a visible, deliberate
 # edit rather than a hash collision. Used for the stripe, the tinted header
@@ -113,6 +114,8 @@ ACCENTS = {
     # gold at card size. A desaturated bone colour says cut stone and stays clear of
     # all four.
     "keystone": "#d9b98a",
+    # Rubric red: the colour a printer put initials and headings in, which is the
+    "handpress": "#b0413e",
 }
 NO_ACCENT = "#3d4a5a"
 # Spelled out rather than run through %b, whose abbreviation depends on the
@@ -933,6 +936,12 @@ _KIND = {
     # from termbrot because a motif is a picture, not an identity, and keystone ships a
     # real card anyway.
     "keystone": ("Simulation", "blocks"),
+    # Neither a bench you assemble nor an instrument you play for sound. You set
+    # type, ink a forme and pull: the verb is making a thing, and the reward is an
+    # object you can look at afterwards. "Workshop" says that without borrowing
+    # stem's "Bench" or the two "Instruments". "blocks" is borrowed, as with
+    # keystone, because a motif is a picture and handpress ships a real card.
+    "handpress": ("Workshop", "blocks"),
 }
 
 

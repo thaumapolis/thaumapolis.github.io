@@ -124,6 +124,9 @@ FRAMING: dict[str, str] = {
     # aspect ever drifts it will letterbox rather than silently cut the spectrum off the
     # bottom, which is the one element that shows where the energy went.
     "harmonic-loom": "letter",
+    # handpress's card is captured at exactly 2:1 of the whole press, and the story
+    # is the three panels together: leaf, ink, stick. A centre crop would drop one.
+    "handpress": "letter",
     # tidescope's thumb is captured at 2:1 already, so crop and letterbox agree today.
     # Letterbox states it: a centre crop of a drifting capture would cut off the staff
     # gauge on the right, which is where the tide's height in metres is written.
