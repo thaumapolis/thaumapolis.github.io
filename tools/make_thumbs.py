@@ -124,6 +124,10 @@ FRAMING: dict[str, str] = {
     # aspect ever drifts it will letterbox rather than silently cut the spectrum off the
     # bottom, which is the one element that shows where the energy went.
     "harmonic-loom": "letter",
+    # tidescope's thumb is captured at 2:1 already, so crop and letterbox agree today.
+    # Letterbox states it: a centre crop of a drifting capture would cut off the staff
+    # gauge on the right, which is where the tide's height in metres is written.
+    "tidescope": "letter",
 }
 
 # Sources bigger than this are refused rather than encoded. A front page is one
