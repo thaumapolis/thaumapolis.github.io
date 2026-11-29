@@ -84,6 +84,7 @@ REPOS = [
     "pressure-well",
     "harmonic-loom",
     "tidescope",
+    "keystone",
 ]
 # One colour per project, keyed by repo so a rename is a visible, deliberate
 # edit rather than a hash collision. Used for the stripe, the tinted header
@@ -107,6 +108,11 @@ ACCENTS = {
     # A cyan, deliberately. Six of the twelve accents are blue and two are mint; this is
     # the only one that reads as water at card size without being the sky again.
     "tidescope": "#5ad1c8",
+    # Pale, not saturated. keystone is sandstone, and the four warm accents already in
+    # use (#c2703e, #e08a4a, #e0b34a, #e8b44a) are all burnt enough to read as rust or
+    # gold at card size. A desaturated bone colour says cut stone and stays clear of
+    # all four.
+    "keystone": "#d9b98a",
 }
 NO_ACCENT = "#3d4a5a"
 # Spelled out rather than run through %b, whose abbreviation depends on the
@@ -920,6 +926,13 @@ _KIND = {
     # righting-arm curve to predict whether it comes back. The verb is "inspect
     # why it floats", so Simulation, sharing flux-pond's label deliberately.
     "keel": ("Simulation", "water"),
+    # Nothing steps through time here -- every gesture is answered by one static solve
+    # -- but "Instrument" would promise something you play for sound and "Bench"
+    # something you assemble. What you do is set a shape and read what physics allows,
+    # which is what keel's label already means. "blocks" for the voussoirs, borrowed
+    # from termbrot because a motif is a picture, not an identity, and keystone ships a
+    # real card anyway.
+    "keystone": ("Simulation", "blocks"),
 }
 
 

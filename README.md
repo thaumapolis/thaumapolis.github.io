@@ -8,7 +8,7 @@ What gets published is generated, so this repo holds a generator rather than a g
 
 ## What the page is
 
-A list of the organisation's projects in the order they were started, oldest first, each with the date range its commits span, its commit count, and a link to open it. Above the grid, a contents bar names every project with its kind, so the page can be navigated and summarised without scrolling it — the eight cards run to three viewports on a desktop and six on a phone, and until 2026-11-12 no link on the page went anywhere on it. The kind prefixes are dropped below 640px, where they duplicated the card label instead of summarising the set.
+A list of the organisation's projects ordered by the first commit each one has, **newest first**, so the thing worked on most recently is the thing a visitor sees first. Each card carries the date range its commits span, its commit count, and a link to open it. Above the grid, a contents bar names every project with its kind, so the page can be navigated and summarised without scrolling it — the card list now runs to several viewports on a desktop and many more on a phone, and until 2026-11-12 no link on the page went anywhere on it. The kind prefixes are dropped below 640px, where they duplicated the card label instead of summarising the set.
 
 Each card shows the project's own screenshot where it has one, and a generated SVG motif where it does not. The motif is drawn in the project's colour from what the project is — a waterline for the pond, pipes for the organ, a ridge for the tower — so a card with no screenshot still reads as a thing rather than an empty box. Three of the eight cards use a motif: two projects publish no image at all, and a third whose README shows only dark, sparse frames is better served by a motif than by a black rectangle.
 
@@ -90,7 +90,7 @@ The framing override in `tools/make_thumbs.py` (`FRAMING`) exists for sources a 
 
 ## Adding a project
 
-Append its repository name to `REPOS` in `tools/generate.py` and to the clone loop in `.github/workflows/pages.yml`. These lists are deliberately separate rather than shared: the workflow list controls what gets cloned, the script list controls what must exist, and the script failing on a missing repo is the check that catches the two lists drifting apart. Position on the page needs no edit — it comes from the project's own history.
+Append its repository name to `REPOS` in `tools/generate.py`. That is the only edit: the workflow's clone loop is generated from the same list (`generate.py --print-repos`), so there is one definition of what the org publishes and a repo the script does not know about is never cloned. Until 2026-11-29 this page told readers to edit a second, hand-maintained list in `.github/workflows/pages.yml`; adding `keystone` is when the drift was noticed. Position on the page needs no edit — it comes from the project's own history.
 
 A project needs a `# Title` line and a descriptive first paragraph in its README. A browser preview must be advertised as a `raw.githack.com/.../index.html` URL, and is fetched at build time to confirm it serves. Projects without a browser artifact — the CLI tools — are listed with a Source link and no preview, which is stated rather than hidden.
 
