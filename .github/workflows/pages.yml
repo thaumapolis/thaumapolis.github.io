@@ -8,10 +8,15 @@ name: pages
 
 on:
   # Scheduled as well as on push, because the page's inputs live in other
-  # repositories: a project can change its README without touching this repo, and
-  # the front page should follow within a day rather than at the next manual edit.
+  # repositories: a project can change its README, or its committed index.html,
+  # without touching this repo, and nothing in a project's own CI can publish here
+  # (that would need a credential in every project). The schedule is the only
+  # mechanism, so its interval IS the staleness guarantee: at one a day a fresh
+  # artifact sat unpublished for up to 23 hours, and a project added in the morning
+  # 404s at /<repo>/ until the next run. Every two hours costs ~12 runs a day of a
+  # ~40 s read-only build and bounds the window at 2 h.
   schedule:
-    - cron: "17 4 * * *"
+    - cron: "7 */2 * * *"
   push:
     branches: [main]
   workflow_dispatch:
