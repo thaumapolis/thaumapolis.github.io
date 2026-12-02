@@ -67,6 +67,30 @@ jobs:
       - name: Generate the front page
         run: python3 tools/generate.py --repos projects --out site/index.html
 
+      # The artifacts themselves, beside the front page.
+      #
+      # An advertised "Open it" URL should be served by the organisation, not by a
+      # third-party raw proxy that happens to read GitHub: a project site under
+      # https://thaumapolis.github.io/<repo>/ is the very file the repository commits
+      # (the clone above is what copies it), it carries no branch name to go stale, and
+      # the front page's own link check fetches the same URL a visitor clicks.
+      #
+      # Guarded by the file's existence rather than by a list: a repository with no
+      # browser artifact (a command-line tool) must not gain an empty directory, because
+      # the card's "there is nothing to open here" is a claim the page makes about it.
+      - name: Publish each project's artifact beside the front page
+        run: |
+          set -euo pipefail
+          for repo in $(python3 tools/generate.py --repos . --print-repos); do
+            if [ -f "projects/${repo}/index.html" ]; then
+              mkdir -p "site/${repo}"
+              cp "projects/${repo}/index.html" "site/${repo}/index.html"
+              echo "${repo}: $(wc -c < "site/${repo}/index.html") bytes at /${repo}/"
+            else
+              echo "${repo}: no browser artifact, nothing published"
+            fi
+          done
+
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
