@@ -10,6 +10,14 @@
 name: check
 
 on:
+  # The schedule is the point of this workflow. Every claim it checks is about the
+  # world outside this repository - each project's preview URL must still serve
+  # HTML, each artifact must still open with no network - and none of them change
+  # when this repo changes. On push alone, a preview that died in some project's
+  # push stayed green until somebody happened to edit the wall, which is the one
+  # time the check cannot help.
+  schedule:
+    - cron: "23 6 * * *"
   push:
     branches: [main]
   pull_request:
