@@ -37,7 +37,14 @@ ORG = "thaumapolis"
 #
 # The one definition of "what counts as a preview link". Read by the golden
 # tests too, so they count "Open it" links against this rule rather than a copy.
-_PREVIEW_RE = re.compile(r"https://raw(?:cdn)?\.githack\.com/\S+?/index\.html")
+#
+# The form is the org's own Pages path for the repository, published by this
+# repo's pages.yml. It names no ref, so a default-branch rename cannot rot a
+# link the way a proxy URL carrying `master` could, and it serves the artifact
+# directly rather than behind a third party's click-through notice. The trailing
+# slash is part of the URL the card links to, and the segment is required so a
+# plain link to the front page is not mistaken for a project preview.
+_PREVIEW_RE = re.compile(r"https://thaumapolis\.github\.io/[a-z0-9-]+/")
 
 
 def parse_title(readme: str) -> str:

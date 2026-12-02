@@ -148,7 +148,7 @@ function readmeTitle(text) {
   return match[1].trim();
 }
 function readmeHasPreview(text) {
-  return /https:\/\/raw(cdn)?\.githack\.com\/\S+?\/index\.html/.test(text);
+  return /https:\/\/thaumapolis\.github\.io\/[a-z0-9-]+\//.test(text);
 }
 
 /**

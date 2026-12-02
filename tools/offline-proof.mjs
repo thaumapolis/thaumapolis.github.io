@@ -66,7 +66,7 @@ if (!browserType) {
 }
 
 /** Projects that advertise a browser preview are the ones the claim covers. */
-const PREVIEW_RE = /https:\/\/raw(?:cdn)?\.githack\.com\/\S+?\/index\.html/;
+const PREVIEW_RE = /https:\/\/thaumapolis\.github\.io\/[a-z0-9-]+\//;
 const { readFileSync, existsSync } = await import('node:fs');
 const allRepos = readFileSync(new URL('./generate.py', import.meta.url), 'utf8');
 const listed = [...allRepos.matchAll(/^\s{4}"([a-z0-9-]+)",$/gm)].map((m) => m[1]);
