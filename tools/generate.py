@@ -437,7 +437,14 @@ def check_preview(project: Project) -> tuple[Project, str | None]:
             body = response.read()
     except (urllib.error.URLError, TimeoutError) as error:
         return project, f"{project.repo}: preview URL did not load ({error})"
-    if b"<html" not in body[:600].lower():
+    # The window is generous because a generated file may open with a provenance
+    # comment before its first tag: measured 2026-12-02 across the 14 published
+    # artifacts, `<html` lands at byte 16 on a hand-written page and at byte 375
+    # on two of the bundled ones. A sniff at 600 would fail the nightly deploy the
+    # week a build script lengthens its header, with a message blaming the project.
+    # The status line is what rejects a Pages 404 page -- which is itself HTML --
+    # so this check only distinguishes HTML from some other body served 200.
+    if b"<html" not in body[:4096].lower():
         return project, f"{project.repo}: preview URL did not serve HTML"
     return project, None
 
