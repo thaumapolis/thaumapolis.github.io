@@ -16,6 +16,11 @@ on:
   # when this repo changes. On push alone, a preview that died in some project's
   # push stayed green until somebody happened to edit the wall, which is the one
   # time the check cannot help.
+  #
+  # Best-effort, like every other schedule on this account: observed 2026-12-03,
+  # this cron had not started by 07:47Z and the last run of either workflow was
+  # twelve hours earlier. So a green check means "true as at the last run", which
+  # is why publishing and checking a shipped artifact is also a manual step.
   schedule:
     - cron: "23 6 * * *"
   push:

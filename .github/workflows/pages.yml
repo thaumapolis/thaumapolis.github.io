@@ -10,11 +10,18 @@ on:
   # Scheduled as well as on push, because the page's inputs live in other
   # repositories: a project can change its README, or its committed index.html,
   # without touching this repo, and nothing in a project's own CI can publish here
-  # (that would need a credential in every project). The schedule is the only
-  # mechanism, so its interval IS the staleness guarantee: at one a day a fresh
-  # artifact sat unpublished for up to 23 hours, and a project added in the morning
-  # 404s at /<repo>/ until the next run. Every two hours costs ~12 runs a day of a
-  # ~40 s read-only build and bounds the window at 2 h.
+  # (that would need a credential in every project).
+  #
+  # Do not read the interval below as a staleness guarantee, because it is not one.
+  # Observed 2026-12-03: the ten scheduled runs from 22 Nov to 1 Dec started
+  # between 12:38Z and 22:45Z -- none near the minute then declared, "17 4 * * *"
+  # -- and none at all after 01 Dec 22:45Z, while push and workflow_dispatch runs
+  # kept succeeding. A project pushed in the morning can therefore sit on its
+  # previous artifact at /<repo>/ for more than a day. The bound is "the last
+  # deploy by any trigger", so publishing a build you just pushed is an explicit
+  # `gh workflow run pages.yml`, which took 34 s the first time it was measured.
+  # This cron stays because it is the only unattended path and costs ~12 runs a
+  # day of a ~40 s read-only build; GitHub decides when, and whether.
   schedule:
     - cron: "7 */2 * * *"
   push:
