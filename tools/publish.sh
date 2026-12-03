@@ -1,0 +1,135 @@
+#!/usr/bin/env bash
+# Publish each named project's committed artifact at /<repo>/ on the org site,
+# then prove the served bytes are the committed bytes.
+#
+# Why this is a script and not a line in the README: pages.yml copies a project's
+# committed index.html, but it runs on *this* repository's triggers and on a
+# best-effort schedule that GitHub does not honour (README, "Deploying"). A
+# project can be committed, pushed and CI-green while its URL still serves the
+# previous build, or nothing at all. `observed` 2026-12-03: that dispatch was
+# documented and still skipped twice, and a reader met a 404 at /handpress/
+# minutes after the build went green. The dispatch alone is easy; the digest
+# comparison is the part that does not happen, so both are non-optional here.
+#
+# Deliberately NOT part of ./check.sh or the pinned dev shell: it needs a
+# credential and outbound network, which the reproducibility environment
+# intentionally does not have. It fails with a named tool if either is missing.
+#
+#   tools/publish.sh --repos DIR <repo> [<repo> ...]
+#
+# DIR is where the project checkouts live, as in ./check.sh --repos DIR. Nothing
+# is published that is not the tip of the remote's own default branch, because
+# that -- not the working copy -- is what the deploy clones.
+set -uo pipefail
+
+ORG=thaumapolis
+WALL="$ORG/thaumapolis.github.io"
+# The deploy is a clone of 16 repositories plus a Pages publish. Measured at
+# 34 s and 39 s for the workflow itself, so ten minutes of waiting is slack, not
+# an expected duration; past it, say so rather than hang.
+POLL_LIMIT=120
+
+REPOS=""
+NAMES=()
+while [[ $# -gt 0 ]]; do
+  case $1 in
+    --repos) REPOS="${2:-}"; shift 2 ;;
+    -h|--help) sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    *) NAMES+=("$1"); shift ;;
+  esac
+done
+if [[ -z $REPOS ]]; then
+  echo "--repos DIR is required: that is where the project checkouts are." >&2
+  echo "  tools/publish.sh --repos .. handpress" >&2
+  exit 2
+fi
+if [[ ! -d $REPOS ]]; then
+  echo "--repos points at a directory that does not exist: $REPOS" >&2
+  exit 2
+fi
+if [[ ${#NAMES[@]} -eq 0 ]]; then
+  echo "name at least one project to publish: tools/publish.sh --repos .. handpress" >&2
+  exit 2
+fi
+for tool in gh git curl sha256sum; do
+  command -v "$tool" >/dev/null || { echo "missing tool: $tool" >&2; exit 1; }
+done
+
+# Precondition first, for every repo, before anything is dispatched -- the point
+# is to catch "you published a commit that is not on GitHub" rather than to
+# discover it in a digest mismatch a minute later.
+declare -a DIRS=()
+for name in "${NAMES[@]}"; do
+  dir="$REPOS/$name"
+  [[ -d $dir ]] || { echo "no checkout at $dir" >&2; exit 2; }
+  head_sha=$(git -C "$dir" rev-parse HEAD) || exit 1
+  # The remote's own answer about its default branch, rather than a local
+  # refs/remotes/origin/HEAD that a clone may never have set. One call answers
+  # both questions: its first line is "ref: refs/heads/<branch> HEAD" and its
+  # second is "<sha> HEAD", so reading the first line by position yields the
+  # literal word HEAD where the sha should be -- which rejected every repo,
+  # pushed or not, on this script's first run.
+  listing=$(git -C "$dir" ls-remote --symref origin HEAD) || exit 1
+  default=$(awk '/^ref:/ {sub("refs/heads/", "", $2); print $2; exit}' <<<"$listing")
+  remote_sha=$(awk '/^[0-9a-f]+[[:space:]]+HEAD$/ {print $1; exit}' <<<"$listing")
+  if [[ -z $default || -z $remote_sha ]]; then
+    echo "$name: could not read a default branch and sha from origin: $listing" >&2
+    exit 1
+  fi
+  if [[ $head_sha != "$remote_sha" ]]; then
+    echo "$name: origin/${default} is ${remote_sha:0:7} but HEAD is ${head_sha:0:7}." >&2
+    echo "The deploy clones the remote, so push first -- otherwise this publishes something else." >&2
+    exit 1
+  fi
+  if ! git -C "$dir" cat-file -e "HEAD:index.html" 2>/dev/null; then
+    echo "$name: ${head_sha:0:7} commits no index.html, so there is nothing to serve at /$name/." >&2
+    exit 1
+  fi
+  DIRS+=("$dir")
+  echo "$name: origin/${default} tip ${head_sha:0:7} is HEAD, and it commits an index.html"
+done
+
+# The run this dispatch creates is the one that must be watched. Taking the top
+# row of `gh run list` afterwards is not it: a scheduled run can land in between,
+# and watching the wrong run reports success about something else.
+before=$(gh run list --repo "$WALL" --workflow pages.yml --limit 1 --json databaseId \
+  --jq '.[0].databaseId') || exit 1
+echo "dispatching pages.yml (previous run $before)"
+gh workflow run pages.yml --repo "$WALL" || exit 1
+
+run_id=""
+for _ in $(seq $POLL_LIMIT); do
+  sleep 5
+  top=$(gh run list --repo "$WALL" --workflow pages.yml --limit 1 --json databaseId \
+    --jq '.[0].databaseId' 2>/dev/null) || continue
+  if [[ -n $top && $top -gt $before ]]; then run_id=$top; break; fi
+done
+if [[ -z $run_id ]]; then
+  echo "no new pages.yml run appeared in $((POLL_LIMIT * 5))s; the dispatch did not take." >&2
+  exit 1
+fi
+echo "watching run $run_id"
+gh run watch "$run_id" --repo "$WALL" --exit-status --interval 15 >/dev/null || {
+  echo "deploy run $run_id did not succeed: gh run view $run_id --repo $WALL --log-failed" >&2
+  exit 1
+}
+
+# The claim worth making is about the URL a visitor clicks, not about a green
+# workflow: deploy-pages has previously reported success while serving an older
+# build, and it has published "Found 0 artifact(s)" red.
+STATUS=0
+for dir in "${DIRS[@]}"; do
+  name=$(basename "$dir")
+  url="https://$ORG.github.io/$name/"
+  code=$(curl -s -o /dev/null -w '%{http_code}' "$url")
+  served=$(curl -s "$url" | sha256sum | cut -d' ' -f1)
+  committed=$(git -C "$dir" show HEAD:index.html | sha256sum | cut -d' ' -f1)
+  if [[ $code == 200 && $served == "$committed" ]]; then
+    echo "OK  $url ${committed:0:16} ($code)"
+  else
+    printf 'FAIL %s http=%s served=%s committed=%s\n' "$url" "$code" "${served:0:16}" "${committed:0:16}" >&2
+    STATUS=1
+  fi
+done
+[[ $STATUS -eq 0 ]] && echo "published: every URL above is the committed artifact"
+exit $STATUS
