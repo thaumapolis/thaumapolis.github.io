@@ -97,7 +97,7 @@ jobs:
             if [ -f "projects/${repo}/index.html" ]; then
               mkdir -p "site/${repo}"
               cp "projects/${repo}/index.html" "site/${repo}/index.html"
-              echo "${repo}: $(wc -c < "site/${repo}/index.html") bytes at /${repo}/"
+              echo "${repo}: $(git -C "projects/${repo}" rev-parse --short HEAD) $(wc -c < "site/${repo}/index.html") bytes at /${repo}/"
             else
               echo "${repo}: no browser artifact, nothing published"
             fi
