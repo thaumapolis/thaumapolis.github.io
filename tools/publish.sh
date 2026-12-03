@@ -92,27 +92,49 @@ done
 # The run this dispatch creates is the one that must be watched. Taking the top
 # row of `gh run list` afterwards is not it: a scheduled run can land in between,
 # and watching the wrong run reports success about something else.
-before=$(gh run list --repo "$WALL" --workflow pages.yml --limit 1 --json databaseId \
-  --jq '.[0].databaseId') || exit 1
-echo "dispatching pages.yml (previous run $before)"
-gh workflow run pages.yml --repo "$WALL" || exit 1
-
-run_id=""
-for _ in $(seq $POLL_LIMIT); do
-  sleep 5
-  top=$(gh run list --repo "$WALL" --workflow pages.yml --limit 1 --json databaseId \
-    --jq '.[0].databaseId' 2>/dev/null) || continue
-  if [[ -n $top && $top -gt $before ]]; then run_id=$top; break; fi
-done
-if [[ -z $run_id ]]; then
-  echo "no new pages.yml run appeared in $((POLL_LIMIT * 5))s; the dispatch did not take." >&2
-  exit 1
-fi
-echo "watching run $run_id"
-gh run watch "$run_id" --repo "$WALL" --exit-status --interval 15 >/dev/null || {
-  echo "deploy run $run_id did not succeed: gh run view $run_id --repo $WALL --log-failed" >&2
-  exit 1
+# The run this dispatch creates is the one that must be watched. Taking the top row of
+# `gh run list` afterwards is not it: a scheduled run can land in between, and watching
+# the wrong run reports success about something else.
+dispatch() {
+  local before top _ id
+  before=$(gh run list --repo "$WALL" --workflow pages.yml --limit 1 --json databaseId \
+    --jq '.[0].databaseId') || return 1
+  gh workflow run pages.yml --repo "$WALL" >/dev/null || return 1
+  for _ in $(seq $POLL_LIMIT); do
+    sleep 5
+    top=$(gh run list --repo "$WALL" --workflow pages.yml --limit 1 --json databaseId \
+      --jq '.[0].databaseId' 2>/dev/null) || continue
+    if [[ -n $top && $top != null && $top -gt $before ]]; then id=$top; break; fi
+  done
+  [[ -n $id ]] || { echo "no new pages.yml run appeared in $((POLL_LIMIT * 5))s" >&2; return 1; }
+  echo "$id"
 }
+
+watch_run() {
+  echo "watching run $1"
+  gh run watch "$1" --repo "$WALL" --exit-status --interval 15 >/dev/null
+}
+
+run_id=$(dispatch) || exit 1
+if ! watch_run "$run_id"; then
+  # `actions/deploy-pages@v4` intermittently answers `Found 0 artifact(s)` for the
+  # artifact the previous step uploaded in the same job. GitHub-side, and it follows a
+  # run rather than a commit: run 47146702186 repeated the identical error on a plain
+  # `gh run rerun` (attempt 2, 16:13Z), while a fresh dispatch on the same commit --
+  # 47148012336 -- deployed green a minute later. So retry by dispatching, once, and do
+  # not rerun the run. Every other failure is reported rather than retried.
+  if gh run view "$run_id" --repo "$WALL" --log-failed 2>/dev/null | grep -q "Found 0 artifact(s)"; then
+    echo "run $run_id died on deploy-pages reporting zero artifacts (\"Found 0 artifact(s)\"), which is GitHub failing to read the artifact its own previous step uploaded; dispatching a fresh run once." >&2
+    run_id=$(dispatch) || exit 1
+    watch_run "$run_id" || {
+      echo "the fresh dispatch failed too: gh run view $run_id --repo $WALL --log-failed" >&2
+      exit 1
+    }
+  else
+    echo "deploy run $run_id did not succeed: gh run view $run_id --repo $WALL --log-failed" >&2
+    exit 1
+  fi
+fi
 
 # The claim worth making is about the URL a visitor clicks, not about a green
 # workflow: deploy-pages has previously reported success while serving an older
