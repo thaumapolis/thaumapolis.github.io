@@ -663,6 +663,39 @@ def render(projects: list[Project], *, pin_cards: bool = False) -> str:
   }}
   .tally b {{ color: var(--ink-soft); font-weight: 700; }}
 
+  /* The notice GitHub Pages serves for any path this site does not have, from the
+     404.html written beside the front page. Amber rather than red: the ordinary
+     case is a project link whose copy has not been deployed yet, which is a delay
+     and not a broken page -- and a visitor who arrives here is still shown the
+     whole wall, because this block is the only thing added to it. */
+  .gone {{
+    margin: clamp(1.5rem, 5vw, 3rem) 0 0;
+    padding: 1rem 1.25rem 1.1rem;
+    border: 1px solid #3a2c17;
+    border-left: 3px solid #e8a33d;
+    border-radius: 6px;
+    background: #15100a;
+    max-width: 46rem;
+  }}
+  .gone h2 {{
+    margin: 0;
+    font-size: 1.06rem;
+    letter-spacing: .01em;
+    color: #e8a33d;
+  }}
+  .gone p {{
+    margin: .5rem 0 0;
+    font-size: .92rem;
+    line-height: 1.6;
+    color: var(--ink-soft);
+  }}
+  .gone a {{ color: var(--ink); }}
+  /* The masthead's own opening padding is sized for a page that starts with it.
+     With the notice above, the two stack into a void, so the page that has one
+     pulls the masthead up; the front page is untouched. */
+  .gone + .masthead {{ padding-top: clamp(1.25rem, 3vw, 2.25rem); }}
+
+
   /* The contents bar. Deliberately quiet and horizontal: the page has eight
      large cards below it, so a nav that takes its own viewport would be worse
      than the scrolling it replaces. Each entry is prefixed with its kind so the
@@ -848,6 +881,47 @@ def render(projects: list[Project], *, pin_cards: bool = False) -> str:
 """
 
 
+# The block placed above the masthead on the site's 404 page.
+#
+# A block rather than a second page, deliberately: 404.html is this page with
+# these paragraphs spliced in, so the faces, the palette and the list of projects
+# are the same bytes a visitor who typed the address correctly would see. A stub
+# would bring its own stylesheet to forget, and being lost is the worst moment to
+# be shown a different site.
+#
+# The wording is the documented behaviour of this deploy rather than a guess: a
+# project's file reaches its address through a deploy of *this* page, which runs
+# when this repository changes and on a best-effort schedule, not when the project
+# itself commits (README.md, "An advertised URL does not exist until the deploy
+# that copies it has run"). Observed 2026-12-03: a reader reached /handpress/ and
+# got GitHub's blank 404 for an artifact that was committed and, minutes later,
+# live -- and nothing on that page said where to go.
+NOT_FOUND_NOTICE = """  <div class="gone">
+    <h2>Nothing is filed at this address.</h2>
+    <p>Every project here is a single HTML file, and it reaches this address by a
+    deploy of <em>this</em> page &mdash; which runs when the front page changes and
+    on a best-effort schedule, not when the project itself commits. So a link to
+    work that has just been published can point here for a while.</p>
+    <p>Everything already published is below, newest first, and every card opens
+    the artifact itself. <a href="/">Front page</a></p>
+  </div>"""
+
+
+def not_found_page(page: str) -> str:
+    """Derive the site's 404 page from the front page it will be served beside.
+
+    The splice is asserted rather than assumed: if the masthead markup ever moves,
+    this says so, instead of publishing a 404.html that is a byte-identical copy of
+    the front page -- which would look like a working custom error page while
+    telling a lost visitor nothing.
+    """
+    if "<main>" not in page:
+        raise SystemExit(
+            "cannot derive 404.html: the generated page has no <main> to place the notice in"
+        )
+    return page.replace("<main>", "<main>\n" + NOT_FOUND_NOTICE, 1)
+
+
 # The characters the page can put on screen, as a set rather than a string, so a
 # missing glyph is a set difference instead of a nested loop. Not extracted by
 # scanning the template -- that would need an HTML entity parser, and the point is
@@ -872,6 +946,16 @@ _PAGE_TEXT += (
     "\u00b7\u00b0\u00d7"  # middot, degree, times
     "abcdefghijklmnopqrstuvwxyz"  # titles, taglines, kind labels
     "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+)
+
+# The 404 notice, too. It is spliced into the page after render() has assembled
+# it, so nothing else here would notice a character its subset forgot.
+_PAGE_TEXT += (
+    "Nothing is filed at this address Every project here single HTML file and it"
+    " reaches this by deploy of page which runs when front changes on a"
+    " best-effort schedule not the work that has just been published can point for"
+    " while Everything already is below newest first every card opens artifact"
+    " itself Front"
 )
 
 # Codepoints, not strings: comparing a character against a set of words would
@@ -1466,6 +1550,14 @@ def main() -> int:
     print(
         f"wrote {args.out} ({len(projects)} projects, {playable} openable in a browser)"
     )
+    # The custom error page, beside the page it belongs to: GitHub serves the
+    # site's own /404.html for any path that does not exist, and the artifact
+    # directory this writes into is what gets uploaded, so no workflow step has to
+    # know the file exists. It is derived from `page`, above, so it cannot carry a
+    # project list that disagrees with the front page it is served next to.
+    not_found = args.out.parent / "404.html"
+    not_found.write_text(not_found_page(page), encoding="utf-8")
+    print(f"wrote {not_found} (the front page with the notice above the masthead)")
     for p in projects:
         print(f"  {p.first_commit}  {p.repo}")
     return 0

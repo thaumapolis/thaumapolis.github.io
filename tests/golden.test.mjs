@@ -49,6 +49,14 @@ const PAGE = resolve(ROOT, '.tmp', 'golden-page', 'index.html');
  * stable while the facts stay live.
  */
 const REAL_PAGE = resolve(ROOT, '.tmp', 'site', 'index.html');
+/**
+ * The site's error page, written beside the publishable page by tools/generate.py.
+ *
+ * Checked rather than assumed to exist: GitHub serves this file for every path the
+ * site does not have, and a deploy that silently stopped writing it would leave
+ * visitors on a blank page while every pixel check stayed green.
+ */
+const NOT_FOUND = resolve(ROOT, '.tmp', 'site', '404.html');
 const ACTUAL_DIR = join(ROOT, '.tmp', 'golden-actual');
 
 /**
@@ -296,6 +304,25 @@ function diffRatio(a, b) {
   return { ratio: different / total, note: '' };
 }
 
+/**
+ * What the error page has to be, measured rather than eyeballed.
+ *
+ * No baseline is pinned for this page: its stylesheet and cards are the front
+ * page's bytes, which three scenes already pin, and the notice is text. What is
+ * worth asserting is that a visitor who mistyped an address is told what happened
+ * and given a way onward, in the embedded face, without breaking the layout -- and
+ * that the notice is on the error page only.
+ */
+const NOT_FOUND_HEALTH = `(() => ({
+  overflowX: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  first: document.querySelector('main')?.firstElementChild?.className ?? '',
+  notice: document.querySelector('.gone')?.innerText ?? '',
+  link: document.querySelector('.gone a')?.getAttribute('href') ?? null,
+  font: getComputedStyle(document.querySelector('.gone h2') ?? document.body).fontFamily,
+  cards: document.querySelectorAll('.card').length,
+  opens: document.querySelectorAll('a.open').length,
+}))()`;
+
 /** Checks on the live DOM, so a broken page cannot pass on unchanged pixels. */
 const PAGE_HEALTH = `(() => {
   const overflowX = document.documentElement.scrollWidth - document.documentElement.clientWidth;
@@ -508,6 +535,67 @@ async function main() {
         `  ${scene.name}: measured ${measured.clientWidth}x${measured.scrollHeight} ` +
           `(clientWidth ${measured.clientWidth}), painted ${painted.width}x${painted.height}`,
       );
+      // The error page, in the same viewport as the scene just painted. These are
+      // assertions about a page no pixel baseline covers, so they fail loudly and
+      // say which promise broke.
+      const goneProblems = [];
+      if (!existsSync(NOT_FOUND)) {
+        goneProblems.push(`${NOT_FOUND} was not generated (generate.py writes it beside the page)`);
+      } else {
+        const published = readFileSync(REAL_PAGE, 'utf8');
+        const gone = readFileSync(NOT_FOUND, 'utf8');
+        // The notice belongs to the error page alone. If it ever reached the
+        // front page, every visitor would be told they were lost.
+        if (published.includes('class="gone"')) {
+          goneProblems.push('the front page carries the 404 notice');
+        }
+        if (gone.includes('class="gone"') && gone.length <= published.length) {
+          goneProblems.push('the 404 page holds the notice but is no larger than the front page');
+        }
+        await page.goto(pathToFileURL(NOT_FOUND).href, { waitUntil: 'load' });
+        const goneHealth = await page.evaluate(NOT_FOUND_HEALTH);
+        if (goneHealth.first !== 'gone') {
+          goneProblems.push(`the notice is not first on the page (main starts with "${goneHealth.first}")`);
+        }
+        // Normalised here, not in the browser. This health payload is a string of
+        // source run through page.evaluate, and a regex written inside it is
+        // written inside a template literal, where an unknown escape such as \s
+        // silently becomes the letter s -- observed 2026-12-03, when /s+/g
+        // replaced every letter s in the notice with a space and the phrase check
+        // below failed on a page that said it plainly.
+        const noticeText = goneHealth.notice.replace(/\s+/g, ' ').trim().toLowerCase();
+        // Both halves of the promise: why this address is empty, and what to do.
+        for (const phrase of ['deploy', 'newest first']) {
+          if (!noticeText.includes(phrase)) {
+            goneProblems.push(`the notice never says "${phrase}"`);
+          }
+        }
+        // Absolute, because a relative href resolves against the address that
+        // just failed: "/handpress" + "index.html" is not the front page.
+        if (goneHealth.link !== '/') {
+          goneProblems.push(`the notice's link is ${JSON.stringify(goneHealth.link)}, which resolves against the broken path`);
+        }
+        if (!goneHealth.font.includes('Thaumapolis Sans')) {
+          goneProblems.push(`the notice renders in "${goneHealth.font}"; the embedded face is not in use`);
+        }
+        if (goneHealth.overflowX > 0) {
+          goneProblems.push(`horizontal overflow ${goneHealth.overflowX}px`);
+        }
+        // The wall underneath is the way out, so it has to be the whole wall.
+        if (goneHealth.cards !== EXPECTED.titles.length) {
+          goneProblems.push(`the error page lists ${goneHealth.cards} cards, the wall has ${EXPECTED.titles.length}`);
+        }
+        if (goneHealth.opens !== EXPECTED.openable) {
+          goneProblems.push(`the error page offers ${goneHealth.opens} artifacts, the wall offers ${EXPECTED.openable}`);
+        }
+      }
+      if (goneProblems.length > 0) {
+        console.error(`FAIL ${scene.name} (404): ${goneProblems.join('; ')}`);
+        failures += 1;
+      } else {
+        console.log(`  ${scene.name}: 404 page explains itself and still lists the wall`);
+      }
+
       await context.close();
 
       const baseline = join(ROOT, 'tests', 'golden', ENGINE, `${scene.name}.png`);
