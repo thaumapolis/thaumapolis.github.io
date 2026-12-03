@@ -127,7 +127,14 @@ if ! watch_run "$run_id"; then
     echo "run $run_id died on deploy-pages reporting zero artifacts (\"Found 0 artifact(s)\"), which is GitHub failing to read the artifact its own previous step uploaded; dispatching a fresh run once." >&2
     run_id=$(dispatch) || exit 1
     watch_run "$run_id" || {
+      # Stop here rather than looping. GitHub's own advice with this error is to re-run
+      # later, and `observed` 2026-12-03 16:06Z-17:02Z it arrives in a burst that defeats
+      # attempts made a minute apart -- five red runs with the same signature, across both
+      # `push` and `workflow_dispatch`, interleaved earlier in the hour with green ones.
+      # Nothing is broken meanwhile: Pages keeps serving the last deployment that succeeded,
+      # so the site is stale by one build, not wrong.
       echo "the fresh dispatch failed too: gh run view $run_id --repo $WALL --log-failed" >&2
+      echo "Meanwhile /handpress/ still serves the last deployment that succeeded, so the artifact is stale by this build rather than broken. Re-run this command later: gh api is happy, Pages' artifact read is not." >&2
       exit 1
     }
   else
