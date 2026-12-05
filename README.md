@@ -84,7 +84,7 @@ Thumbnails are cut to 840x420 WebP and committed to `thumbs/`. They are committe
 $ nix develop --command ./tools/make_thumbs.py --repos ..
 ```
 
-A declared file that is missing, not embedded, absurdly large, or given as a URL fails the build. It does not fall back to the previous thumbnail, because a card quietly showing a stale frame is how an index starts lying. Sources are never upscaled, and the size budget is asserted rather than hoped for.
+A declared file that is missing, not embedded, absurdly large, or given as a URL fails the build. It does not fall back to the previous thumbnail, because a card quietly showing a stale frame is how an index starts lying. Sources are never upscaled, and the size budget is asserted rather than hoped for. **A project that redraws its declared figure makes this repository's card stale, and the failure shows up two steps later.** `observed 2026-12-05`: handpress re-cut `docs/thumb.jpg` on 2026-12-04, and the next `./check.sh` here rewrote `thumbs/handpress.webp` and then failed its own pixel goldens in one band (0.59-0.83% of pixels) sitting exactly over that card, because the thumb phase runs before the screenshots. That is the guard working, not a defect in the new picture: commit the rewritten card and the refreshed baselines as one change, and read the band -- `magick old new -compose difference -composite -format "%@"` locates it without a browser -- before deciding the new card is the one you want.
 
 The framing override in `tools/make_thumbs.py` (`FRAMING`) exists for sources a centre crop reads badly on, and each entry carries its reason. It is deliberately not a smart crop: with three exceptions in eight projects, per-project judgement with a stated reason is less machinery and more honest than an algorithm that decides silently.
 
@@ -101,6 +101,10 @@ A project needs a `# Title` line and a descriptive first paragraph in its README
 To give a new project a colour and a motif, add entries to `ACCENTS` and `_KIND`; to give it a screenshot instead, add the `Front page image:` line described under [Card images](#card-images). An unlisted project still renders, with a neutral colour and a generic wave: a missing label degrades the page, it does not break the build.
 
 Give it a one-word kind in `_KIND` as well — it appears on the card, in the contents bar, and selects the wording used when the project has no browser preview, so it is worth choosing from the project's own vocabulary rather than inventing a taxonomy (`stem` is a "Bench", not an "Instrument", because its README calls it a bench of stopped flue pipes).
+
+**Each fetch prints one verdict per project, because "the link is broken" is three different claims.** Broken -- no response, or a body that is not HTML -- fails the build. Current prints `OK handpress: 225,829 B served, byte-identical to the 225,829 B artifact in the checkout`. Drift prints `STALE ... 192,374 B served against 225,829 B in the checkout, so the URL is live but not current`, and **does not fail**: it is the normal state between a project pushing and this repository next deploying, which is what `tools/publish.sh` exists to close. A gate that reddened daily would be ignored, and the line's value is the case that is *not* normal -- a deploy that ran and still did not copy one project, which is what the served-size mismatch behind the 404 report of 2026-12-03 turned out to be.
+
+The three states are asserted offline in `tools/check-preview-verdict.py`, against a stubbed `urllib.request.urlopen`: a live test can only ever observe whatever the world happens to be serving, so the states that cannot be provoked on demand are the ones that need a stub. `observed 2026-12-05`: another report of a 404 at `/handpress/` was neither broken nor stale -- the served bytes hashed equal to the project's committed `index.html` -- and that is now readable in the deploy log rather than by a hand-run probe with a credential.
 
 ## Deploying
 
