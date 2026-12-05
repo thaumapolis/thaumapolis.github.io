@@ -618,6 +618,10 @@ def render(projects: list[Project], *, pin_cards: bool = False) -> str:
     cards = "\n".join(
         _card(p, spans_row=i in spans) for i, p in enumerate(card_projects)
     )
+    # The hero is the opener's image, so it is taken from the same Project the
+    # first card was built from -- including in a pinned run, where the card's
+    # numbers are fixed. Title and kind are not numbers and are not pinned.
+    hero = _hero(card_projects[:HERO_COUNT])
     # The masthead reports over the same list the cards are drawn from, so a
     # pinned run stays internally consistent: its commit total is 88 per project,
     # which is exactly what the cards under it say. It previously summed the REAL
@@ -694,6 +698,62 @@ def render(projects: list[Project], *, pin_cards: bool = False) -> str:
     letter-spacing: .06em; text-transform: uppercase;
   }}
   .tally b {{ color: var(--ink-soft); font-weight: 700; }}
+
+  /* The two most recent frames, beside the words rather than below them.
+     Measured at 1440 x 900 before this existed: the first image on the page sat
+     at 606-899 px, which is to say a visitor read the entire lede, the tally and
+     the contents bar -- and the empty right half of a 74rem column -- before
+     being shown a single thing the organisation has made. The tiles are cut from
+     the same committed thumbnails the cards use, so there is one nomination per
+     project and the two pictures cannot disagree.
+
+     Two, not one and not three. One was the newest frame twice on one screen --
+     hero at the top and the opener's card a few hundred pixels later -- which
+     reads as a mistake rather than an emphasis. Three made the column taller
+     than the copy it stands beside, so the masthead grew and pushed the first
+     card down, the opposite of what a first image is for. Two tiles at 24rem are
+     ~395 px against a copy block of ~360, which the masthead absorbs. */
+  .hero-stack {{ display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem; margin: 1.4rem 0 0; }}
+  .hero {{
+    position: relative; display: block; color: inherit; text-decoration: none;
+    border: 1px solid var(--edge); border-radius: 10px; overflow: hidden;
+    background: #0b131d; aspect-ratio: 2 / 1;
+  }}
+  .hero-art {{ display: block; position: absolute; inset: 0; }}
+  .hero-art img, .hero-art svg {{ display: block; width: 100%; height: 100%; }}
+  .hero-art img {{ object-fit: cover; }}
+  /* The name rides the frame instead of sitting under it: a caption in the flow
+     costs a line of height on every tile, which at phone width is the difference
+     between two frames on the first screen and one. */
+  .hero-cap {{
+    position: absolute; left: 0; right: 0; bottom: 0; margin: 0;
+    padding: .3rem .55rem; background: rgba(8, 17, 26, .82);
+    font-size: .74rem; color: var(--ink-soft);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }}
+  .hero-cap .tag {{
+    font-weight: 700; letter-spacing: .1em; text-transform: uppercase;
+    color: var(--accent); margin-right: .45rem;
+  }}
+  .hero:hover {{ border-color: var(--accent); }}
+  .hero:hover img {{ filter: brightness(1.1); }}
+  .hero:focus-visible {{ outline: 2px solid var(--accent); outline-offset: 3px; }}
+  @media (min-width: 62rem) {{
+    /* Two columns, with the frames centered against the copy block: the lede is
+       46rem wide and the column is 74rem, so the space has always been there. */
+    .masthead {{
+      display: grid; align-items: start; column-gap: 3rem;
+      grid-template-columns: minmax(0, 1fr) minmax(16rem, 24rem);
+      grid-template-areas: "title hero" "lede hero" "tally hero";
+    }}
+    .masthead h1 {{ grid-area: title; }}
+    .masthead .lede {{ grid-area: lede; }}
+    .masthead .tally {{ grid-area: tally; align-self: end; }}
+    .masthead .hero-stack {{ grid-area: hero; align-self: center; grid-template-columns: 1fr; margin: 0; }}
+    /* The full name fits at this width, and the tag alone would be a chip for a
+       chip's sake. */
+    .hero-cap {{ font-size: .8rem; }}
+  }}
 
   /* The notice GitHub Pages serves for any path this site does not have, from the
      404.html written beside the front page. Amber rather than red: the ordinary
@@ -883,6 +943,7 @@ def render(projects: list[Project], *, pin_cards: bool = False) -> str:
 <main>
   <div class="masthead">
     <h1>{ORG}<span>.</span></h1>
+{hero}
     <p class="lede">Self-contained machines. Every project below is <strong>one file
     that asks for nothing else</strong> &mdash; no build, no network, no storage &mdash;
     with a real simulation underneath rather than an animation pretending to be one.
@@ -1376,6 +1437,46 @@ def _contents(projects: list[Project]) -> str:
     <h2>What is here</h2>
     <ol>{rows}</ol>
   </nav>"""
+
+
+HERO_COUNT = 2
+
+
+def _hero(items: list[Project]) -> str:
+    """The masthead's frames: the most recent work, each a link to itself.
+
+    Why the masthead carries pictures at all is measured above, in the CSS. Why
+    they reuse `_thumb`: a project nominates exactly one image for the front page,
+    and a second nomination here would be a second thing to keep true.
+
+    No date and no commit count. The masthead's numbers are pinned for the pixel
+    goldens because they move with every commit to any project (see
+    `_pin_masthead`), and a caption carrying one would put that volatility in a
+    place the pin does not reach -- a baseline that breaks on an unrelated commit
+    is a baseline that teaches someone to re-accept it without looking.
+
+    The tiles are links, so each names its project: the picture itself stays
+    aria-hidden because the card below carries the same words in text. A project
+    with no page to open (a CLI, a renderer) gets a hero that links to its source
+    rather than to a URL that does not exist.
+    """
+    tiles = []
+    for i, p in enumerate(items):
+        href = (
+            p.preview if p.preview is not None else f"https://github.com/{ORG}/{p.repo}"
+        )
+        accent = ACCENTS.get(p.repo, NO_ACCENT)
+        cap = (
+            f'<span class="hero-cap"><span class="tag">Latest</span>{_html(p.title)}</span>'
+            if i == 0
+            else ""
+        )
+        tiles.append(
+            f'<a class="hero" href="{href}" aria-label="{_html(p.title)}" '
+            f'style="--accent: {accent}"><span class="hero-art">{_thumb(p)}</span>'
+            f"{cap}</a>"
+        )
+    return f'    <div class="hero-stack">{"".join(tiles)}</div>'
 
 
 def _card(p: Project, spans_row: bool) -> str:
