@@ -17,6 +17,7 @@ import argparse
 import base64
 import concurrent.futures
 import dataclasses
+import functools
 import html
 import io
 import json
@@ -425,10 +426,16 @@ def load_project(repos_dir: Path, repo: str) -> Project:
     )
 
 
-def check_preview(project: Project) -> tuple[Project, str | None]:
-    """Verify an advertised preview actually serves the artifact."""
+def check_preview(project: Project, repos_dir: Path) -> tuple[Project, str | None, str]:
+    """Verify an advertised preview serves, and report which build it serves.
+
+    Returns (project, error, note). ``error`` fails the build; ``note`` is a
+    one-line verdict printed for every checked project. That report exists
+    because a reader's report of a 404 at /handpress/ on 2026-12-05 was neither
+    broken nor stale, and no check in this repository could have said which.
+    """
     if project.preview is None:
-        return project, None
+        return project, None, ""
     request = urllib.request.Request(
         project.preview, headers={"User-Agent": "thaumapolis-front-page"}
     )
@@ -436,7 +443,7 @@ def check_preview(project: Project) -> tuple[Project, str | None]:
         with urllib.request.urlopen(request, timeout=30) as response:
             body = response.read()
     except (urllib.error.URLError, TimeoutError) as error:
-        return project, f"{project.repo}: preview URL did not load ({error})"
+        return project, f"{project.repo}: preview URL did not load ({error})", ""
     # The window is generous because a generated file may open with a provenance
     # comment before its first tag: measured 2026-12-02 across the 14 published
     # artifacts, `<html` lands at byte 16 on a hand-written page and at byte 375
@@ -445,8 +452,33 @@ def check_preview(project: Project) -> tuple[Project, str | None]:
     # The status line is what rejects a Pages 404 page -- which is itself HTML --
     # so this check only distinguishes HTML from some other body served 200.
     if b"<html" not in body[:4096].lower():
-        return project, f"{project.repo}: preview URL did not serve HTML"
-    return project, None
+        return project, f"{project.repo}: preview URL did not serve HTML", ""
+    # Compared against the checkout, not against a claim about the remote tip: a
+    # local checkout can carry uncommitted edits, while CI clones the tip. "In the
+    # checkout" is true in both places; "at origin/main" would not be.
+    artifact = repos_dir / project.repo / "index.html"
+    committed = artifact.read_bytes() if artifact.is_file() else None
+    if committed is None:
+        verdict = (
+            f"OK    {project.repo}: {len(body):,} B served, and the checkout has no "
+            f"index.html to compare it with"
+        )
+    elif body == committed:
+        verdict = (
+            f"OK    {project.repo}: {len(body):,} B served, byte-identical to the "
+            f"{len(committed):,} B artifact in the checkout"
+        )
+    else:
+        # Not fatal, deliberately: this drift is the normal state between a project
+        # pushing and the showcase next deploying, which is why publishing is an
+        # explicit step (tools/publish.sh). What is worth seeing is the case that is
+        # not normal -- a deploy that ran and still did not copy this artifact.
+        verdict = (
+            f"STALE {project.repo}: {len(body):,} B served against "
+            f"{len(committed):,} B in the checkout, so the URL is live but not "
+            f"current. To publish it: tools/publish.sh --repos DIR {project.repo}"
+        )
+    return project, None, verdict
 
 
 def _decode_face(filename: str) -> bytes:
@@ -1524,8 +1556,19 @@ def main() -> int:
         # Parallel: one request per project to a different URL, and serially
         # these dominate build time for no good reason.
         with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
-            checked = list(pool.map(check_preview, [p for p in projects if p.preview]))
-        errors = [error for _, error in checked if error]
+            checked = list(
+                pool.map(
+                    functools.partial(check_preview, repos_dir=args.repos),
+                    [p for p in projects if p.preview],
+                )
+            )
+        errors = [error for _, error, _ in checked if error]
+        # Once per build. check.sh generates a second time to pin the goldens from
+        # the verified page, and that pass repeats these requests, so printing
+        # there too would double fourteen lines that say the same thing.
+        if args.from_page is None:
+            for _, _, note in sorted(checked, key=lambda item: item[0].repo):
+                print(note)
     if errors:
         for error in errors:
             print(f"FAIL: {error}")

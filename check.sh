@@ -64,6 +64,14 @@ if ! "$PYTHON" tools/check-workflows.py; then
   fail "workflow YAML (an unparseable workflow runs nothing and logs nothing)"
 fi
 
+# What the wall claims about each project's published URL. Stubbed fetcher, so
+# this runs with no network: broken, stale and current are three states a reader
+# cannot tell apart from the outside, and all three are asserted here.
+report "preview verdict"
+if ! "$PYTHON" tools/check-preview-verdict.py; then
+  fail "check-preview-verdict (the verdict about a project URL is wrong)"
+fi
+
 report "lint (ruff)"
 if [[ -z $RUFF ]]; then
   fail "ruff not found; run inside the pinned shell so the check is the same locally and in CI"
