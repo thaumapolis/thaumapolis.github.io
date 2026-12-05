@@ -143,7 +143,7 @@ MAX_SOURCE_BYTES = 8_000_000
 # repo -> README image path, or None to mean "fall back to the generated motif".
 # Derived from each README rather than asserted: see IMAGE_ALT_TEXT rationale.
 # Imported, not redefined: see the note in tools/generate.py.
-from generate import FRONT_PAGE_IMAGE_RE
+from generate import FRONT_PAGE_IMAGE_RE, THUMB_MATTE
 
 
 def _load_imaging() -> object:
@@ -193,7 +193,7 @@ def _frame(Image: object, rgb: object, framing: str) -> object:
             (max(1, round(rgb.width * scale)), max(1, round(rgb.height * scale))),
             Image.LANCZOS,
         )
-        canvas = Image.new("RGB", (target_w, target_h), (18, 18, 22))
+        canvas = Image.new("RGB", (target_w, target_h), THUMB_MATTE)
         canvas.paste(
             scaled,
             ((target_w - scaled.width) // 2, (target_h - scaled.height) // 2),

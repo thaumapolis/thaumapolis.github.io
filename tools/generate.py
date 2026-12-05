@@ -172,6 +172,14 @@ class Project:
     kind: str
 
 
+# The ground a thumbnail lies on: the letterbox bars for a frame that is not 2:1, and the
+# margin between a cropped frame and the card's edge. One constant, because the cutter bakes
+# it into the pixels and the page paints it behind them -- two consumers that must not drift.
+# Before it existed the cutter had a literal and the page painted nothing: a dark instrument
+# on a #080c12 page had no edge at all, and `observed` 2026-12-05 Aurelia's card measured 13
+# of 255 against a page at 11, which a visitor reads as an empty box.
+THUMB_MATTE = (17, 24, 34)
+
 # Per-card commit text is pinned to a fixed digit count. Two digits is what every
 # project currently has, and the count is chosen so the meta row cannot wrap.
 PINNED_COMMITS = 88
@@ -657,6 +665,7 @@ def render(projects: list[Project], *, pin_cards: bool = False) -> str:
     --bg: #080c12;
     --panel: #111823;
     --edge: #1e2836;
+    --matte: #111822; /* THUMB_MATTE: the cutter's own letterbox ground */
     --rule: #16202c;
   }}
   * {{ box-sizing: border-box; }}
@@ -862,7 +871,6 @@ def render(projects: list[Project], *, pin_cards: bool = False) -> str:
     :is(.card:first-child, .card.solo) {{ flex-direction: row; align-items: center; }}
     :is(.card:first-child, .card.solo) .thumb {{
       flex: 0 0 42%; width: auto; min-height: 0;
-      border-bottom: none; border-right: 1px solid var(--rule);
       /* The opener's panel is the narrowest on the page -- 42% of the card,
          and the tallest -- so cover crops a 2:1 source down to roughly 1:1.
          contain keeps the whole frame instead; the letterbox bars read as a
@@ -872,7 +880,11 @@ def render(projects: list[Project], *, pin_cards: bool = False) -> str:
   }}
   .thumb {{
     display: block; width: 100%; min-height: 132px;
-    border-bottom: 1px solid var(--rule);
+    padding: 7px; background: var(--matte);
+    /* A hairline round the art rather than a rule under it: several frames here are dark
+       instruments on a dark page, and whether the rectangle has an edge is the difference
+       between a card and a black hole. */
+    box-shadow: inset 0 0 0 1px var(--edge);
     /* No aspect-ratio: the card's height comes from its copy, and a ratio here
        either makes the art taller than that text -- pushing the buttons out of
        the card, where overflow: hidden would hide the problem rather than fix
