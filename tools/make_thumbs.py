@@ -131,6 +131,12 @@ FRAMING: dict[str, str] = {
     # Letterbox states it: a centre crop of a drifting capture would cut off the staff
     # gauge on the right, which is where the tide's height in metres is written.
     "tidescope": "letter",
+    # breakline's card is the whole valley at exactly 2:1, and the story is three
+    # bands at once -- the burnt scar on the ridge, the creek holding the crown
+    # fire, the green line already cut across the valley floor. A centre crop of a
+    # capture that ever drifted taller would drop one of those three, and which one
+    # it drops decides whether the card reads as "held" or "lost".
+    "breakline": "letter",
 }
 
 # Sources bigger than this are refused rather than encoded. A front page is one

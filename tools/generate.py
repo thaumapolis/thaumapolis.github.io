@@ -94,6 +94,7 @@ REPOS = [
     "tidescope",
     "keystone",
     "handpress",
+    "breakline",
 ]
 # One colour per project, keyed by repo so a rename is a visible, deliberate
 # edit rather than a hash collision. Used for the stripe, the tinted header
@@ -124,6 +125,16 @@ ACCENTS = {
     "keystone": "#d9b98a",
     # Rubric red: the colour a printer put initials and headings in, which is the
     "handpress": "#b0413e",
+    # Ember orange, chosen by measurement. Six warm accents are already in use
+    # -- five burnt (#c2703e #e08a4a #e0b34a #e8b44a #d9b98a) and one red
+    # (#b0413e) -- so the hue had to sit between rust and amber, which is where
+    # fire lives anyway. CIEDE2000 against all sixteen neighbours: #ff5c33 is
+    # 12.9 from its nearest (ridgeline's rust) and 14.4 from keel's amber, where
+    # the obvious mid-orange #ff6a26 is 10.4 from keel. The yardstick is this
+    # palette's own history rather than a quoted threshold: every existing accent
+    # sits within 9.5 of its closest neighbour, and two -- nebulabrot and
+    # termbrot -- are 2.0 apart, so 12.9 is the most separated card the wall has.
+    "breakline": "#ff5c33",
 }
 NO_ACCENT = "#3d4a5a"
 # Spelled out rather than run through %b, whose abbreviation depends on the
@@ -1145,6 +1156,12 @@ _KIND = {
     # stem's "Bench" or the two "Instruments". "blocks" is borrowed, as with
     # keystone, because a motif is a picture and handpress ships a real card.
     "handpress": ("Workshop", "blocks"),
+    # A game in the plain sense: a forecast, a budget of labour, a clock, and a
+    # score in hectares you cannot get back. Not ridgeline's exploration (nothing
+    # is walked) and not saltmarsh's ecosystem (the valley is not tended, it is
+    # defended). "terrain" is shared with ridgeline because a motif is a picture,
+    # not an identity, and breakline ships a real card anyway.
+    "breakline": ("Game", "terrain"),
 }
 
 
