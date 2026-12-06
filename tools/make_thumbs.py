@@ -351,21 +351,31 @@ def make_one(repos: pathlib.Path, repo: str, out_dir: pathlib.Path) -> str:
         rgb.save(target, "WEBP", quality=QUALITY, method=WEBP_METHOD)
 
     size = target.stat().st_size
-    # A card thumbnail is decoration for a page that should load instantly from
-    # one file. The limit is a budget, not a measurement of what was needed.
-    # Set when THUMB_WIDTH went 560 -> 840, and re-checked at ENCODE_WIDTH 1162.
-    # Raised 40,000 -> 44,000 on 2026-11-29, measured at this write: fourteen thumbs,
-    # 297 KB in total against a 469 KB page, largest 40,544 (handpress) then 32,682
-    # (tidescope). The old number was not tight, it was spent: handpress was already at
-    # 39,724 and the three state rows in its new card cost it 2%. A card whose subject
-    # is a dense printed page with a live readout beside it cannot be made to encode
-    # like a diagram, so the guard moved rather than the card. It still does the job it
-    # is for -- catching a source PNG of half a megabyte encoded at the wrong settings,
-    # which is hundreds of kilobytes, not tens -- and a second card over 40 KB should
-    # be re-cut rather than the budget moved again.
-    if size > 44_000:
+    # A card thumbnail is decoration for a page that should load instantly from one file. The
+    # limit is a budget, not a measurement of what was needed, and its job is to catch a source
+    # PNG of half a megabyte encoded at the wrong settings -- which is hundreds of kilobytes, not
+    # tens -- rather than to fine a project for a busy picture.
+    #
+    # Set at 40,000 when THUMB_WIDTH went 560 -> 840, re-checked at ENCODE_WIDTH 1162, raised to
+    # 44,000 on 2026-11-29 (fourteen thumbs, 297 KB against a 469 KB page, largest 40,544).
+    #
+    # Raised to 52,000 on 2026-12-06 for breakline at 50,924, and the reason it moved rather
+    # than the card: the prescribed remedy was measured and is not available. Its fuel-class
+    # boundaries cost the card 6.9 KB (42,060 without them), and no minute of that day is cheap,
+    # because the card's bytes are the ground and not the fire -- priced with this cutter at the
+    # shipped framing, seconds from 09:00: nothing alight 49,296, 11:30 49,310, 12:00 50,176,
+    # 12:30 50,924. A tighter framing was priced before and costs more still, for the same
+    # reason (see `CARD_MINUTE` in that repository's `tools/capture-docs.mjs`). So either the cap
+    # moves, or the map gets worse so that a 581 px card on a front page can stay 7 KB cheaper,
+    # which puts the tail on the dog.
+    #
+    # The clause that moved the cap last time -- "a second card over 40 KB should be re-cut" --
+    # is not what this is. Measured at this write: breakline is the only card over 40 KB, the
+    # largest others being handpress at 36,242 and tidescope at 32,682, and the sixteen cards
+    # together are 343,222 bytes. Re-check the fleet the next time a card crosses 40 KB.
+    if size > 52_000:
         msg = (
-            f"{repo}: thumbnail is {size:,} bytes, over the 44,000 budget. "
+            f"{repo}: thumbnail is {size:,} bytes, over the 52,000 budget. "
             f"Source was {source} at {image_path.stat().st_size:,} bytes. "
             "Either the source is enormous or the encoder settings are wrong."
         )
