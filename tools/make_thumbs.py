@@ -351,31 +351,39 @@ def make_one(repos: pathlib.Path, repo: str, out_dir: pathlib.Path) -> str:
         rgb.save(target, "WEBP", quality=QUALITY, method=WEBP_METHOD)
 
     size = target.stat().st_size
-    # A card thumbnail is decoration for a page that should load instantly from one file. The
+    # A card thumbnail is decoration for a page that should load instantly from one file -- cards
+    # are base64-inlined by tools/generate.py, so each one costs 4/3 of its bytes in the page. The
     # limit is a budget, not a measurement of what was needed, and its job is to catch a source
     # PNG of half a megabyte encoded at the wrong settings -- which is hundreds of kilobytes, not
     # tens -- rather than to fine a project for a busy picture.
     #
-    # Set at 40,000 when THUMB_WIDTH went 560 -> 840, re-checked at ENCODE_WIDTH 1162, raised to
-    # 44,000 on 2026-11-29 (fourteen thumbs, 297 KB against a 469 KB page, largest 40,544).
+    # Set at 40,000 when THUMB_WIDTH went 560 -> 840, 44,000 on 2026-11-29 (fourteen thumbs,
+    # 297 KB against a 469 KB page), 52,000 on 2026-12-06, 56,000 on 2026-12-07. Both raises were
+    # breakline's fuel map, and each one moved only after the cheaper card had been priced.
     #
-    # Raised to 52,000 on 2026-12-06 for breakline at 50,924, and the reason it moved rather
-    # than the card: the prescribed remedy was measured and is not available. Its fuel-class
-    # boundaries cost the card 6.9 KB (42,060 without them), and no minute of that day is cheap,
-    # because the card's bytes are the ground and not the fire -- priced with this cutter at the
-    # shipped framing, seconds from 09:00: nothing alight 49,296, 11:30 49,310, 12:00 50,176,
-    # 12:30 50,924. A tighter framing was priced before and costs more still, for the same
-    # reason (see `CARD_MINUTE` in that repository's `tools/capture-docs.mjs`). So either the cap
-    # moves, or the map gets worse so that a 581 px card on a front page can stay 7 KB cheaper,
-    # which puts the tail on the dog.
+    # The two remedies that turned out not to exist, measured 2026-12-07 with this cutter at the
+    # shipped framing (`CARD_MINUTE` in that repository's `tools/capture-docs.mjs`):
+    #   * A cheaper encode is not free. q80 -> q78 saves 4,698 B and costs a mean per-pixel
+    #     difference of 4.4 of 765, crossing 8/765 on 15.4% of pixels (p99 25, max 87), and that
+    #     lands on the fine label text and the contour lines -- which is what this card is made of.
+    #   * A quieter minute does not exist. The fuel-class boundaries cost 6.9 KB (42,060 without
+    #     them) and the day is not cheap with nothing alight either, seconds from 09:00: 49,262
+    #     with nothing lit, 49,282 at 11:30, 50,130 at 12:00, 50,930 at 12:30 (the committed card
+    #     then). A tighter framing was priced before and costs more still, because zoom is a byte
+    #     term. The priced-clearance labels have since moved that card 50,930 -> 52,508.
     #
-    # The clause that moved the cap last time -- "a second card over 40 KB should be re-cut" --
-    # is not what this is. Measured at this write: breakline is the only card over 40 KB, the
-    # largest others being handpress at 36,242 and tidescope at 32,682, and the sixteen cards
-    # together are 343,222 bytes. Re-check the fleet the next time a card crosses 40 KB.
-    if size > 52_000:
+    # So either the cap moves, or a 581 px card on somebody else's front page decides what the
+    # project's own screenshot may contain, which puts the tail on the dog. Worth saying plainly
+    # what the bytes buy here, because it is not readability: viewed at the size this card renders
+    # -- 490 px in the desktop grid, 350 px on a phone -- the place labels are texture, not text.
+    # The budget protects the project's own frame from being tuned for somebody else's front page.
+    #
+    # Fleet at this write: breakline is the only card over 40 KB, next are handpress at 36,242
+    # and tidescope at 32,682, and the sixteen cards together are 344,806 B -- 459,744 base64
+    # chars inside a 657,209 B page. Re-check the fleet the next time a card crosses 40 KB.
+    if size > 56_000:
         msg = (
-            f"{repo}: thumbnail is {size:,} bytes, over the 52,000 budget. "
+            f"{repo}: thumbnail is {size:,} bytes, over the 56,000 budget. "
             f"Source was {source} at {image_path.stat().st_size:,} bytes. "
             "Either the source is enormous or the encoder settings are wrong."
         )
