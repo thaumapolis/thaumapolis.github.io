@@ -17,10 +17,15 @@ cd "$(dirname "$0")"
 REPOS=""
 ENGINE=firefox
 UPDATE_GOLDENS=0
-# Preview URLs are fetched by the generator, which is the point: a green build
-# means every advertised "Open it" link serves. Offline that fetch cannot
-# succeed, so there is a switch to say so out loud instead of leaving someone to
-# conclude the generator is broken. It never defaults to on, and CI does not use it.
+# Preview URLs are fetched by the generator, which is the point of a local run: a
+# green build means every advertised "Open it" link serves, right now, on the live
+# site. Offline that fetch cannot succeed, so there is a switch to say so out loud
+# instead of leaving someone to conclude the generator is broken.
+#
+# It never defaults to on. The two CI workflows each make one choice about it out
+# loud: check.yml passes it, because a per-push check cannot fetch a path that the
+# deploy on the same push is what creates; pages.yml does not, and runs the same
+# check after the deployment, where the answer means something.
 SKIP_LINK_CHECKS=0
 while [[ $# -gt 0 ]]; do
   case $1 in

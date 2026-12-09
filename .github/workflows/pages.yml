@@ -73,11 +73,19 @@ jobs:
             echo "${branch}" > "projects/${repo}/.default_branch"
           done
 
-      # Fails the build when a project is missing, a README has lost its title or
-      # description, or an advertised preview link stops serving HTML. The outcome
-      # worth preventing is a green deploy of a page with a dead Open-it link.
+      # Fails the build when a project is missing or a README has lost its title or
+      # description. The outcome worth preventing is a green deploy of a page with a
+      # dead Open-it link, and that is what the step after the deployment checks.
+      #
+      # Preview URLs are not fetched here, and that is a fix rather than a loosening.
+      # Before a deploy this step cannot tell a live link from a link it is about to
+      # create: adding soapfilm to REPOS failed the deploy with "preview URL did not
+      # load (HTTP Error 404)" for /soapfilm/, the very path this deploy publishes.
+      # So the same run that could not have known now checks it, after the artifact
+      # is live -- and it then compares the served bytes with the clone, which the
+      # pre-deploy position could only ever do against the *previous* deploy.
       - name: Generate the front page
-        run: python3 tools/generate.py --repos projects --out site/index.html
+        run: python3 tools/generate.py --repos projects --out site/index.html --skip-preview-checks
 
       # The artifacts themselves, beside the front page.
       #
@@ -109,3 +117,15 @@ jobs:
 
       - id: deployment
         uses: actions/deploy-pages@v4
+
+      # The world claim, where it can actually be made: the site this page describes
+      # is now live, so every Open-it link is either serving or not, and each one is
+      # compared byte for byte with the clone that was just copied into the artifact.
+      # A green deploy therefore means the published page has no dead link and no
+      # artifact older than the repository it came from.
+      #
+      # pages.yml is also the workflow with a schedule (every two hours), so a link
+      # that dies later -- in some project's own push -- fails here without anyone
+      # editing this repository.
+      - name: Verify every advertised preview URL
+        run: python3 tools/generate.py --repos projects --verify-previews-only

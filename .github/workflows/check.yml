@@ -11,11 +11,16 @@ name: check
 
 on:
   # The schedule is the point of this workflow. Every claim it checks is about the
-  # world outside this repository - each project's preview URL must still serve
-  # HTML, each artifact must still open with no network - and none of them change
-  # when this repo changes. On push alone, a preview that died in some project's
-  # push stayed green until somebody happened to edit the wall, which is the one
-  # time the check cannot help.
+  # world outside this repository - each artifact must still open with no network,
+  # each README must still carry the title and description the card quotes - and
+  # none of them change when this repo changes. On push alone, a preview that died
+  # in some project's push stayed green until somebody happened to edit the wall,
+  # which is the one time the check cannot help.
+  #
+  # "Each preview URL must still serve" is not one of those claims any more: that
+  # one moved to pages.yml, after the deployment, because a deploy is the only
+  # thing that can be asked about a path it is itself creating. See the note on
+  # the generate step there.
   #
   # Best-effort, like every other schedule on this account: observed 2026-12-03,
   # this cron had not started by 07:47Z and the last run of either workflow was
@@ -97,8 +102,13 @@ jobs:
           # runner-side scrollbar difference at all.
           nix develop --command node tools/scrollbar-probe.mjs
 
+      # --skip-link-checks, so this workflow asks nothing of the live site: on the
+      # commit that adds a project, its /<repo>/ path does not exist until pages.yml
+      # has deployed, and a check that races a deploy is a check that fails for a
+      # reason nobody can act on. The URLs are still fetched - byte for byte, against
+      # the same clones - in pages.yml, after the deployment.
       - name: Run the acceptance checklist
-        run: nix develop --command ./check.sh --repos projects
+        run: nix develop --command ./check.sh --repos projects --skip-link-checks
 
       # Surface the proof, so the evidence is readable in the log rather than
       # implied by a green tick.

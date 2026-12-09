@@ -95,6 +95,7 @@ REPOS = [
     "keystone",
     "handpress",
     "breakline",
+    "soapfilm",
 ]
 # One colour per project, keyed by repo so a rename is a visible, deliberate
 # edit rather than a hash collision. Used for the stripe, the tinted header
@@ -498,6 +499,32 @@ def check_preview(project: Project, repos_dir: Path) -> tuple[Project, str | Non
             f"current. To publish it: tools/publish.sh --repos DIR {project.repo}"
         )
     return project, None, verdict
+
+
+def check_previews(
+    projects: list[Project], repos_dir: Path
+) -> tuple[list[str], list[str]]:
+    """Fetch every advertised preview and split the results into failures and notes.
+
+    Checked in parallel: each is one HTTP request to a different URL, and a serial
+    pass over sixteen of them dominates the build time for no good reason.
+
+    Shared by the build (which refuses to write a page advertising a dead link)
+    and by `--verify-previews-only` (which asserts it about a deploy that has
+    already happened). Two implementations of "does the live site serve it" would
+    be two definitions of openability, and the whole point of this file is that
+    there is one.
+    """
+    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+        checked = list(
+            pool.map(
+                functools.partial(check_preview, repos_dir=repos_dir),
+                [p for p in projects if p.preview],
+            )
+        )
+    notes = [note for _, _, note in sorted(checked, key=lambda item: item[0].repo)]
+    errors = [error for _, error, _ in checked if error]
+    return errors, notes
 
 
 def _decode_face(filename: str) -> bytes:
@@ -1634,6 +1661,14 @@ def main() -> int:
         help="do not fetch preview URLs (for offline development only)",
     )
     parser.add_argument(
+        "--verify-previews-only",
+        action="store_true",
+        help="fetch every advertised preview URL, report, write nothing, and exit "
+        "non-zero if one of them does not serve. This is the check for a step that "
+        "runs after a deploy, where the URLs the page advertises exist; before a "
+        "deploy they cannot, for the project the deploy is adding.",
+    )
+    parser.add_argument(
         "--pin-layout-facts",
         action="store_true",
         help="fix each card's commit count and date text so the page geometry is "
@@ -1656,9 +1691,26 @@ def main() -> int:
     )
     args = parser.parse_args()
 
-    if not args.print_repos and args.out is None:
-        print("--out is required unless --print-repos is given", file=sys.stderr)
+    if not args.print_repos and not args.verify_previews_only and args.out is None:
+        print(
+            "--out is required unless --print-repos or --verify-previews-only is given",
+            file=sys.stderr,
+        )
         return 2
+
+    if args.verify_previews_only:
+        # Every combination that would make this mode report success about nothing.
+        for flag, given in (
+            ("--out", args.out is not None),
+            ("--skip-preview-checks", args.skip_preview_checks),
+            ("--from-page", args.from_page is not None),
+        ):
+            if given:
+                print(
+                    f"--verify-previews-only writes nothing: drop {flag}",
+                    file=sys.stderr,
+                )
+                return 2
 
     if args.print_repos:
         if args.out is not None:
@@ -1695,8 +1747,21 @@ def main() -> int:
     _require_full_history(projects)
     projects = _chronological(projects)
 
-    # Checked in parallel: each is one HTTP request to a different host, and a
-    # serial pass over six of them dominates the build time for no good reason.
+    if args.verify_previews_only:
+        errors, notes = check_previews(projects, args.repos)
+        for note in notes:
+            print(note)
+        for error in errors:
+            print(f"FAIL: {error}")
+        print(
+            f"{len(errors)} of {sum(1 for p in projects if p.preview)} advertised "
+            f"preview URLs do not serve what they claim"
+            if errors
+            else f"all {sum(1 for p in projects if p.preview)} advertised preview "
+            f"URLs serve, and each was compared with the artifact in the checkout"
+        )
+        return 1 if errors else 0
+
     errors: list[str] = []
     if args.skip_preview_checks:
         # Exists so the page can be built and looked at without a network. Not a
@@ -1709,21 +1774,12 @@ def main() -> int:
             file=sys.stderr,
         )
     else:
-        # Parallel: one request per project to a different URL, and serially
-        # these dominate build time for no good reason.
-        with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
-            checked = list(
-                pool.map(
-                    functools.partial(check_preview, repos_dir=args.repos),
-                    [p for p in projects if p.preview],
-                )
-            )
-        errors = [error for _, error, _ in checked if error]
+        errors, notes = check_previews(projects, args.repos)
         # Once per build. check.sh generates a second time to pin the goldens from
         # the verified page, and that pass repeats these requests, so printing
         # there too would double fourteen lines that say the same thing.
         if args.from_page is None:
-            for _, _, note in sorted(checked, key=lambda item: item[0].repo):
+            for note in notes:
                 print(note)
     if errors:
         for error in errors:
