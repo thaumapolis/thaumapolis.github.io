@@ -178,6 +178,12 @@ function expectedFullWidthCards(projectCount) {
  *  matter: the grid changes column count between them. */
 const SCENES = [
   { name: 'desktop', width: 1280, height: 900 },
+  // The wide case, pinned to the first screen rather than the whole page: this
+  // is the layout nobody had ever looked at (the page measured the same at 1280
+  // and 1920), and a full-page capture of it would cost the repository 2.9 MB
+  // every time any project repaints a thumbnail, against 1.2 MB for the part a
+  // visitor judges.
+  { name: 'desktop-wide', width: 1920, height: 1080, clip: 1080 },
   { name: 'phone-portrait', width: 390, height: 844 },
   { name: 'phone-landscape', width: 844, height: 390 },
 ];
@@ -416,6 +422,12 @@ const PAGE_HEALTH = `(() => {
         const box = tile.getBoundingClientRect();
         return { w: Math.round(box.width), bottom: Math.round(box.bottom) };
       }),
+    // Every painted frame, at the size it is laid out and the size it exists at.
+    // A gallery's pixelation complaint is always the first number exceeding the
+    // second, and layout changes are exactly what push it over.
+    art: [...document.querySelectorAll('.hero img, .card img')]
+      .map((img) => ({ shown: Math.round(img.getBoundingClientRect().width), natural: img.naturalWidth }))
+      .filter((a) => a.natural > 0),
     font,
   };
 })()`;
@@ -540,6 +552,31 @@ async function main() {
           `${cut.length} hero frame(s) cut by the fold (bottom ${Math.max(...health.hero.map((t) => t.bottom))} of ${scene.height})`,
         );
       }
+      // Nothing in a gallery may be drawn larger than the bytes behind it: that
+      // is precisely what a visitor calls pixelated. Every frame here is encoded
+      // at 1162 px, so there is room for the page to grow -- this is the line it
+      // must not cross while doing it.
+      const enlarged = health.art.filter((a) => a.shown > a.natural + 1);
+      if (enlarged.length > 0) {
+        problems.push(
+          `${enlarged.length} frame(s) drawn larger than their source (${enlarged[0].shown} px from ${enlarged[0].natural} px)`,
+        );
+      }
+      // The mirror claim, so the two cannot be satisfied by shrinking everything:
+      // a display this wide has to get a bigger frame, not the same document
+      // floating in a wider margin. Both floors are values the old page failed --
+      // it measured 483 px of card art and 384 px of hero at 1920, identical to
+      // its measurement at 1280.
+      if (scene.width >= 1760 && health.art.length > 0) {
+        const widestArt = Math.max(...health.art.map((a) => a.shown));
+        const widestHero = Math.max(...health.hero.map((tile) => tile.w));
+        if (widestArt < 540) {
+          problems.push(`a ${scene.width} px display still gets only ${widestArt} px of card art`);
+        }
+        if (widestHero < 470) {
+          problems.push(`a ${scene.width} px display still gets only ${widestHero} px of hero frame`);
+        }
+      }
       if (!health.font.includes('Thaumapolis Sans')) {
         problems.push(`body font is "${health.font}"; the embedded face is not in use`);
       }
@@ -558,7 +595,11 @@ async function main() {
         clientWidth: document.documentElement.clientWidth,
         scrollHeight: document.documentElement.scrollHeight,
       }));
-      await page.screenshot({ path: shot, fullPage: true });
+      await page.screenshot(
+        scene.clip === undefined
+          ? { path: shot, fullPage: true }
+          : { path: shot, clip: { x: 0, y: 0, width: scene.width, height: scene.clip } },
+      );
       const painted = decodePng(shot);
       console.log(
         `  ${scene.name}: measured ${measured.clientWidth}x${measured.scrollHeight} ` +

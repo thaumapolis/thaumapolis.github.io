@@ -775,6 +775,25 @@ def render(projects: list[Project], *, pin_cards: bool = False) -> str:
     .hero-cap {{ font-size: .8rem; }}
   }}
 
+  /* A big display should get a big wall. Measured on the shipped page the layout
+     was byte-identical at 1280, 1440 and 1920 -- the same 1184 px document
+     centered in 370 px of unused black on either side, with the two nominated
+     frames still 384 px wide. Above 110rem the column grows and the hero column
+     with it, and both caps stay under the 1162 px the thumbnails are encoded at,
+     so the page grows by showing the art closer to its own resolution rather
+     than by enlarging it. That difference is the whole of the difference between
+     a bigger wall and a pixelated one, and the scene scan now checks both
+     directions: no frame drawn wider than its source, and a 1920 px display
+     measurably more frame than a 1280 px one gets. */
+  @media (min-width: 110rem) {{
+    main {{ max-width: 88rem; }}
+    .masthead {{ grid-template-columns: minmax(0, 1fr) minmax(24rem, 32rem); }}
+  }}
+  @media (min-width: 130rem) {{
+    main {{ max-width: 96rem; }}
+    .masthead {{ grid-template-columns: minmax(0, 1fr) minmax(24rem, 36rem); }}
+  }}
+
   /* The notice GitHub Pages serves for any path this site does not have, from the
      404.html written beside the front page. Amber rather than red: the ordinary
      case is a project link whose copy has not been deployed yet, which is a delay
