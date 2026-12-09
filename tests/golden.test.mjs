@@ -407,6 +407,15 @@ const PAGE_HEALTH = `(() => {
         isCard: target !== null && target.classList.contains('card'),
       };
     }),
+    // The hero is the wall's one nominated frame per project, so it is measured
+    // rather than assumed: how many are actually shown, how wide each one is
+    // laid out, and whether the fold cuts through it.
+    hero: [...document.querySelectorAll('.hero')]
+      .filter((tile) => tile.getBoundingClientRect().width > 0)
+      .map((tile) => {
+        const box = tile.getBoundingClientRect();
+        return { w: Math.round(box.width), bottom: Math.round(box.bottom) };
+      }),
     font,
   };
 })()`;
@@ -510,6 +519,26 @@ async function main() {
       for (const link of health.contents) {
         if (!link.resolves) problems.push(`contents link ${link.href} points at nothing`);
         else if (!link.isCard) problems.push(`contents link ${link.href} does not point at a card`);
+      }
+      // A frame at the size nobody can read it is not a frame. Measured on the
+      // shipped page: two hero columns at 390 px CSS laid out 169 x 85 each --
+      // the newest work, reduced to a colour swatch. 260 px is below every
+      // layout the wall offers today (295 px is the narrowest two-column case)
+      // and above the 169 px that was actually painted.
+      const widths = health.hero.map((tile) => tile.w);
+      const narrow = widths.filter((w) => w < 260);
+      if (narrow.length > 0) {
+        problems.push(
+          `${narrow.length} hero frame(s) laid out ${Math.min(...widths)} px wide -- too small to show the work`,
+        );
+      }
+      // And a frame the fold slices in half shows a stranger nothing, which is
+      // the one job a hero has.
+      const cut = health.hero.filter((tile) => tile.bottom > scene.height);
+      if (cut.length > 0) {
+        problems.push(
+          `${cut.length} hero frame(s) cut by the fold (bottom ${Math.max(...health.hero.map((t) => t.bottom))} of ${scene.height})`,
+        );
       }
       if (!health.font.includes('Thaumapolis Sans')) {
         problems.push(`body font is "${health.font}"; the embedded face is not in use`);

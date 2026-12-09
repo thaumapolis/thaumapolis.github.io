@@ -845,6 +845,13 @@ def render(projects: list[Project], *, pin_cards: bool = False) -> str:
   @media (max-width: 640px) {{
     .contents .what {{ display: none; }}
     .contents ol {{ gap: .3rem .4rem; }}
+    /* One hero on a phone, at full width. Two columns at 390 px CSS laid the
+       newest work out at 169 x 85, which is a colour swatch rather than a
+       frame -- the opposite of what a nominated picture is for. The
+       second-newest project gives up nothing: below this width the card grid is
+       already one column, so its own card is the next thing down the page. */
+    .hero-stack {{ grid-template-columns: 1fr; }}
+    .hero-stack > :nth-child(2) {{ display: none; }}
   }}
 
   /* A card is a button-shaped region with a real link inside; the stripe is the
