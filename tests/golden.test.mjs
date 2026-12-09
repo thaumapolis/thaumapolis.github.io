@@ -346,7 +346,7 @@ const PAGE_HEALTH = `(() => {
   // the browser has one face available and every font-family declaration is
   // resolving to it -- which is true of this container (fc-list returns 1), where
   // a full-page text golden therefore measures a fallback rather than the
-  // embedded face. See knowledge/environment.md.
+  // embedded face.
   const textMetrics = (() => {
     const c = document.createElement('canvas').getContext('2d');
     const probe = 'thaumapolis machines with real arithmetic';
