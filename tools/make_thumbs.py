@@ -137,6 +137,12 @@ FRAMING: dict[str, str] = {
     # capture that ever drifted taller would drop one of those three, and which one
     # it drops decides whether the card reads as "held" or "lost".
     "breakline": "letter",
+    # soapfilm's card is captured at exactly 2:1 by that project's own
+    # tools/capture-card.mjs, which clips to the film's painted box, so crop and
+    # letterbox agree today. Letterbox states that: a centre crop of a capture whose
+    # aspect ever drifted would cut a ring off, and the two rings are the whole
+    # subject -- the picture is the surface spanning them, or it is nothing.
+    "soapfilm": "letter",
 }
 
 # Sources bigger than this are refused rather than encoded. A front page is one
