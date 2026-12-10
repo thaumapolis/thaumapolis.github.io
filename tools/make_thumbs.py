@@ -94,6 +94,10 @@ ENCODE_HEIGHT = round(ENCODE_WIDTH / THUMB_ASPECT)
 #          cropping is not a compromise but a deletion.
 FRAMING: dict[str, str] = {
     "aurelia": "letter",
+    # straightedge's card is the drafting sheet alone, captured at about 2.2:1, and the one mark
+    # that says the level is won -- the LINE SET stamp -- sits out at the left margin. A centre
+    # crop at the thumbnail aspect eats that margin, so letterbox the whole sheet instead.
+    "straightedge": "letter",
     # saltmarsh's card image is the 3D view alone, narration suppressed, captured
     # at 2:1 so the card is a downscale with nothing cut.
     # Captured at exactly 2:1 (see the capture recipe in that repo's README), so

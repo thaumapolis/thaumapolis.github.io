@@ -96,6 +96,7 @@ REPOS = [
     "handpress",
     "breakline",
     "soapfilm",
+    "straightedge",
 ]
 # One colour per project, keyed by repo so a rename is a visible, deliberate
 # edit rather than a hash collision. Used for the stripe, the tinted header
@@ -136,6 +137,18 @@ ACCENTS = {
     # sits within 9.5 of its closest neighbour, and two -- nebulabrot and
     # termbrot -- are 2.0 apart, so 12.9 is the most separated card the wall has.
     "breakline": "#ff5c33",
+    # Steel, taken from the project's own bar fill -- STEEL_DARK in its src/draw.js -- rather than
+    # invented here. Every other accent is a hue; this is the only near-neutral, which is what a
+    # sheet of paper with steel and brass on it reads as from across the page, and it leaves the
+    # crimson pen the one loud thing on the card. CIEDE2000 against the seventeen accents that
+    # were already here: 9.9 from its nearest (hoar's #8fb3d9), 13.4 from harmonic-loom's blue, and
+    # 34.8 from the #3d4a5a matte it sits on. The yardstick is this palette's own history rather
+    # than a quoted threshold -- the wall already ships nebulabrot and termbrot 2.0 apart,
+    # harmonic-loom and hoar 5.8, stem and tidescope 8.7 -- so 9.9 is comfortably the most
+    # separated the near-neutrals can be. A darker steel #7f8b96 would have measured 12.6 from its
+    # nearest, but it is not the colour the bars are painted, and the card would have disagreed
+    # with the page.
+    "straightedge": "#93a2ae",
 }
 NO_ACCENT = "#3d4a5a"
 # Spelled out rather than run through %b, whose abbreviation depends on the
@@ -1215,6 +1228,12 @@ _KIND = {
     # defended). "terrain" is shared with ridgeline because a motif is a picture,
     # not an identity, and breakline ships a real card anyway.
     "breakline": ("Game", "terrain"),
+    # Nothing steps through time: every gesture is answered by one exact solve, which is keystone's
+    # label for a reason. What separates it is that the four sheets have a win condition and the
+    # last one is a theorem -- but "Game" here means a world to run (ridgeline, saltmarsh,
+    # breakline), and there is no world, only a sheet of paper. "lines" is the fallback motif,
+    # which happens to be the thing the project is named for.
+    "straightedge": ("Simulation", "lines"),
 }
 
 
