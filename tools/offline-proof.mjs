@@ -67,6 +67,11 @@ if (!browserType) {
 
 /** Projects that advertise a browser preview are the ones the claim covers. */
 const PREVIEW_RE = /https:\/\/thaumapolis\.github\.io\/[a-z0-9-]+\//;
+// What an artifact needs from the engine that opens it, declared in its own README:
+// `<!-- Requires: webgl2 -->`. Declared rather than inferred, so that an engine which cannot
+// provide it says so out loud instead of reporting the artifact as broken -- and so that a
+// project cannot be silently excused, because the marker is in the same file as the claim.
+const REQUIRES_RE = /<!--\s*Requires:\s*([a-z0-9-]+)\s*-->/;
 const { readFileSync, existsSync } = await import('node:fs');
 const allRepos = readFileSync(new URL('./generate.py', import.meta.url), 'utf8');
 const listed = [...allRepos.matchAll(/^\s{4}"([a-z0-9-]+)",$/gm)].map((m) => m[1]);
@@ -74,10 +79,15 @@ if (listed.length === 0) {
   process.stdout.write(JSON.stringify({ error: 'could not read REPOS out of generate.py' }) + '\n');
   process.exit(1);
 }
-const covered = listed.filter((repo) => {
+const claims = new Map();
+for (const repo of listed) {
   const readme = `${REPOS}/${repo}/README.md`;
-  return existsSync(readme) && PREVIEW_RE.test(readFileSync(readme, 'utf8'));
-});
+  if (!existsSync(readme)) continue;
+  const text = readFileSync(readme, 'utf8');
+  if (!PREVIEW_RE.test(text)) continue;
+  claims.set(repo, REQUIRES_RE.exec(text)?.[1] ?? null);
+}
+const covered = [...claims.keys()];
 if (covered.length === 0) {
   process.stdout.write(JSON.stringify({ error: 'no project README advertises a preview', listed }) + '\n');
   process.exit(1);
@@ -188,6 +198,23 @@ try {
 const result = { engine: ENGINE, controls: {}, projects: [], verdict: 'unknown' };
 let failed = 0;
 
+// What this engine can be asked to do, measured before anything is loaded. The toolchain's
+// Firefox has no WebGL2 at all: `getContext('webgl2')` is null, and it stays null with
+// `webgl.enable-webgl2`, `webgl.force-enabled` and `gfx.webrender.all` all forced on (measured
+// 2026-12-12). That is a fact about that build, and an artifact that needs WebGL2 tells this
+// engine nothing when it fails to paint in it.
+async function engineCaps() {
+  const ctx = await browser.newContext();
+  const page = await ctx.newPage();
+  const caps = await page.evaluate(() => ({
+    webgl2: Boolean(document.createElement('canvas').getContext('webgl2')),
+  }));
+  await ctx.close();
+  return caps;
+}
+const caps = await engineCaps();
+result.engineCaps = caps;
+
 // ---- control 1: the sandboxed frame really denies Web Storage ----
 {
   const { ctx, page } = await openParent(browser, true);
@@ -224,6 +251,14 @@ let failed = 0;
 if (result.controls.sandboxed_ok && result.controls.unsandboxed_ok) {
   // ---- the artifacts, one hostile context each ----
   for (const repo of covered) {
+    const needs = claims.get(repo);
+    if (needs !== null && caps[needs] !== true) {
+      // Neither a pass nor a failure: this engine cannot host the artifact, so it can say nothing
+      // about it. check.sh is what stops this being a hiding place -- every artifact has to be
+      // hosted by at least one engine, and pass by every engine that hosts it.
+      result.projects.push({ repo, hosted: false, needs });
+      continue;
+    }
     const ctx = await browser.newContext({ viewport: { width: 980, height: 760 } });
     const blocked = [];
     await ctx.route('**/*', (route) => {
@@ -272,7 +307,7 @@ if (result.controls.sandboxed_ok && result.controls.unsandboxed_ok) {
     const ok = r.canvases >= 1 && r.painted >= 1 && errors.length === 0 && blocked.length === 0;
     if (!ok) { failed += 1; }
     result.projects.push({
-      repo, ok,
+      repo, ok, hosted: true, needs,
       canvases: r.canvases, painted: r.painted, sizes: r.sizes, textLen: r.textLen,
       origin: r.origin,
       storage: { localStorage: r.localStorage, indexedDB: r.indexedDB },

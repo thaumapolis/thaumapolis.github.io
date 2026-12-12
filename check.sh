@@ -151,7 +151,17 @@ fi
 # what a frame that never ran the artifact looks like. Two controls gate it --
 # the sandboxed frame must deny storage, and the same frame WITHOUT the sandbox
 # attribute must allow it, or a denial says nothing about the sandbox.
-report "offline claim ($ENGINE)"
+# Both engines, every run. An engine can be unable to host an artifact without the artifact being
+# broken: the toolchain Firefox has no WebGL2 at all, so a WebGL2 artifact that never paints there
+# is evidence about Firefox and not about the artifact. Each project declares what it needs in its
+# README as `<!-- Requires: webgl2 -->`, and the rule that declaration buys is both halves of this:
+# an artifact must pass in every engine that can host it, and at least one engine must be able to
+# host it. Taking the union of the engines would let a regression in one hide behind the other.
+#
+# The goldens stay on $ENGINE (--engine). The proof does not follow it: what the proof claims is
+# about network and storage, and the more engines that can say it out loud, the better.
+report "offline claim (firefox + chromium)"
+PROOF_ENGINES=(firefox chromium)
 PROOF_JSON=.tmp/offline-proof.json
 PROOF_ENV=()
 if [[ -z ${PLAYWRIGHT_ENTRY:-} ]]; then
@@ -165,23 +175,68 @@ if [[ -z ${PLAYWRIGHT_ENTRY:-} ]]; then
   fi
 fi
 if [[ ${#PROOF_ENV[@]} -gt 0 || -n ${PLAYWRIGHT_ENTRY:-} ]]; then
-  if env ${PROOF_ENV[@]+"${PROOF_ENV[@]}"} "$NODE" tools/offline-proof.mjs \
-      --repos "$REPOS" --engine "$ENGINE" --out "$PROOF_JSON" > .tmp/offline-proof.log 2>&1; then
-    "$NODE" -e '
-      const d = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
-      if (d.verdict !== "demonstrated") { console.error("FAIL: " + d.verdict); process.exit(1); }
-      for (const p of d.projects) {
-        console.log("  " + p.repo.padEnd(17) + " canvas=" + p.canvases +
-          " painted=" + p.painted + " external requests=" + p.blockedRequests);
+  proofs=()
+  for engine in "${PROOF_ENGINES[@]}"; do
+    json=".tmp/offline-proof-${engine}.json"
+    if ! env ${PROOF_ENV[@]+"${PROOF_ENV[@]}"} "$NODE" tools/offline-proof.mjs \
+        --repos "$REPOS" --engine "$engine" --out "$json" > ".tmp/offline-proof-${engine}.log" 2>&1; then
+      # A non-zero exit is what a failing artifact produces, and that run still writes its JSON.
+      # Only a toolchain failure -- an engine that will not start -- leaves nothing to read, and
+      # that is caught below rather than by trusting the exit status.
+      echo "  $engine exited non-zero; its log follows" >&2
+      sed "s/^/    /" ".tmp/offline-proof-${engine}.log" >&2
+    fi
+    if [[ -s $json ]]; then
+      proofs+=("$json")
+    else
+      fail "offline-proof ($engine produced no result, so its engine was never asked)"
+    fi
+  done
+  # One combined verdict, and one combined file, which is what the CI step prints into the log.
+  "$NODE" -e '
+    const fs = require("fs");
+    const out = process.argv[1];
+    const runs = process.argv.slice(2).map((p) => JSON.parse(fs.readFileSync(p, "utf8")));
+    const byRepo = new Map();
+    for (const run of runs) {
+      if (!run.controls.sandboxed_ok || !run.controls.unsandboxed_ok) {
+        console.log("  " + run.engine + ": the sandbox controls did not behave, so nothing in this run is evidence");
+        byRepo.set("!" + run.engine, []);
       }
-      console.log("  " + d.projects.length + " artifacts in " + d.engine +
-        "; sandbox denies storage: " + d.controls.sandboxed_ok +
-        "; reachable without the sandbox: " + d.controls.unsandboxed_ok);
-    ' "$PROOF_JSON" || fail "offline-proof summary"
-  else
-    cat .tmp/offline-proof.log >&2
-    fail "offline-proof (an artifact needed the network, needed storage, or never ran)"
-  fi
+      for (const p of run.projects) {
+        if (!byRepo.has(p.repo)) byRepo.set(p.repo, []);
+        byRepo.get(p.repo).push({ engine: run.engine, hosted: p.hosted !== false, ok: p.ok === true, needs: p.needs ?? null, p });
+      }
+    }
+    let bad = 0;
+    const combined = { engines: runs.map((r) => ({ engine: r.engine, caps: r.engineCaps })), projects: [] };
+    for (const [repo, seen] of byRepo) {
+      const hosted = seen.filter((s) => s.hosted);
+      const broken = hosted.filter((s) => !s.ok);
+      if (repo.startsWith("!") || hosted.length === 0) {
+        console.log("  " + repo.padEnd(17) + (hosted.length === 0
+          ? "NO ENGINE CAN HOST IT: " + seen.map((s) => s.engine + " (needs " + s.needs + ")").join(" ")
+          : seen[0].engine + ": sandbox controls failed"));
+        bad += 1;
+      } else if (broken.length > 0) {
+        console.log("  " + repo.padEnd(17) + "FAILED in " + broken.map((s) => s.engine).join(", ") + " " +
+          JSON.stringify(broken.map((s) => ({ reason: s.p.reason, requests: s.p.blockedRequests, errors: s.p.pageErrors }))));
+        bad += 1;
+      } else {
+        const p = hosted[0].p;
+        console.log("  " + repo.padEnd(17) + "canvas=" + p.canvases + " painted=" + p.painted +
+          " external requests=" + p.blockedRequests + "   hosted by " + hosted.map((s) => s.engine).join(","));
+      }
+      combined.projects.push({ repo, needs: seen[0].needs, hostedBy: hosted.map((s) => s.engine),
+        ok: hosted.length > 0 && broken.length === 0 });
+    }
+    combined.verdict = bad === 0 ? "demonstrated" : "NOT demonstrated";
+    fs.writeFileSync(out, JSON.stringify(combined, null, 2));
+    console.log("  " + combined.projects.length + " artifacts across " + runs.map((r) =>
+      r.engine + " (webgl2 " + Boolean(r.engineCaps && r.engineCaps.webgl2) + ")").join(", "));
+    if (bad > 0) process.exit(1);
+  ' "$PROOF_JSON" "${proofs[@]}" \
+    || fail "offline-proof (an artifact needed the network, needed storage, or never ran)"
 fi
 
 report "result"
