@@ -97,6 +97,7 @@ REPOS = [
     "breakline",
     "soapfilm",
     "straightedge",
+    "cloudbase",
 ]
 # One colour per project, keyed by repo so a rename is a visible, deliberate
 # edit rather than a hash collision. Used for the stripe, the tinted header
@@ -149,6 +150,14 @@ ACCENTS = {
     # nearest, but it is not the colour the bars are painted, and the card would have disagreed
     # with the page.
     "straightedge": "#93a2ae",
+    # The valley floor. The ground shader's arable crop tone is #435e30, which is the most
+    # separated colour in the project's own palette (31.3 from its nearest accent) and far too dark
+    # to carry on the matte; this is that green lifted until it does. CIEDE2000 against the
+    # eighteen accents already here: 16.0 from saltmarsh's mint, 18.3 from aurelia's olive, and 25.4
+    # from stem's -- where aurelia, already two greens apart from each other, sit 10.7 apart. Green
+    # was chosen over the obvious sky blue (#4f7fb5, 13.8) because seven blues on twenty cards is
+    # the crowding this palette has been edited against since tidescope.
+    "cloudbase": "#5c8f3f",
 }
 NO_ACCENT = "#3d4a5a"
 # Spelled out rather than run through %b, whose abbreviation depends on the
@@ -270,6 +279,13 @@ def _with_pinned_facts(project: Project) -> Project:
 
 def _strip_markdown(text: str) -> str:
     """Reduce markdown to the text a reader actually sees."""
+    # An HTML comment renders as nothing, so it has to be nothing here too. Projects put inert
+    # markers in their READMEs -- `<!-- Front page image: ... -->`, `<!-- Requires: webgl2 -->` --
+    # and on 2026-12-12 a second marker line on one card stopped looking like the paragraph the
+    # image-nomination special case below recognises, and was printed on the front page as the
+    # project's description. Special-casing one marker is how the next one leaks; rendering is the
+    # rule.
+    text = re.sub(r"<!--.*?-->", "", text, flags=re.DOTALL)
     # Badge markup is nested: [![img](badge-url)](target-url). Strip the whole
     # thing before bare images, or the inner image is consumed and an empty
     # link is left behind, which then looks like prose.
@@ -326,12 +342,11 @@ def parse_readme(readme: str) -> tuple[str, str, str | None]:
         paragraph = " ".join(paragraph.split())
         if not paragraph or paragraph.startswith(">"):
             continue
-        # A project nominates its card image with an HTML comment (see
-        # FRONT_PAGE_IMAGE_RE). Rendered, a comment is invisible; the paragraph
-        # loop works on source text, so the nomination would otherwise become
-        # the card's description. It is skipped, not skipped-and-shown.
-        if FRONT_PAGE_IMAGE_RE.search(paragraph):
-            continue
+        # A comment-only paragraph -- the card-image nomination, a capability
+        # marker -- has no rendered text left once _strip_markdown is done with
+        # it, and falls out on the length test below rather than being matched
+        # by name. A paragraph that mixes a marker with prose now yields the
+        # prose, which is what a reader sees.
         # Judge the rendered text. A "Play it now" call to action arrives as
         # `**▶ [Play it now](url)**`, which looks like prose until it is stripped.
         core = _strip_markdown(paragraph)
