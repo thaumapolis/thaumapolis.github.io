@@ -141,6 +141,12 @@ FRAMING: dict[str, str] = {
     # capture that ever drifted taller would drop one of those three, and which one
     # it drops decides whether the card reads as "held" or "lost".
     "breakline": "letter",
+    # cloudbase's card is painted at exactly 2:1 by that project's own
+    # tools/capture-card.mjs, so crop and letterbox agree today. Letterbox states that: the source
+    # is a first-person frame, and a centre crop of a pose whose aspect ever drifted would take a
+    # wingtip off the glider -- the one defect the capture tool exists to prevent, and the reason
+    # the card used to show a strip of haze with a cloud sawn off the top of it.
+    "cloudbase": "letter",
     # soapfilm's card is captured at exactly 2:1 by that project's own
     # tools/capture-card.mjs, which clips to the film's painted box, so crop and
     # letterbox agree today. Letterbox states that: a centre crop of a capture whose
