@@ -157,6 +157,13 @@ for dir in "${DIRS[@]}"; do
     echo "OK  $url ${committed:0:16} ($code)"
   else
     printf 'FAIL %s http=%s served=%s committed=%s\n' "$url" "$code" "${served:0:16}" "${committed:0:16}" >&2
+    # The failure worth naming is the one where nothing above is wrong. `observed`
+    # 2026-12-13: run 49159327134 went green, its published artifact held the new
+    # bytes, and /cloudbase/ still served the copy deployed three and a half hours
+    # earlier -- the only input that had not changed was the commit the deploy ran
+    # on, which is also Pages' build version. Say that, because "publish failed"
+    # sends the next reader to the project instead of to this repository.
+    echo "  The deploy ran on $(git rev-parse --short HEAD), which Pages may already have served: a dispatch on an unchanged HEAD here does not switch what is served. Commit here, then publish." >&2
     STATUS=1
   fi
 done
