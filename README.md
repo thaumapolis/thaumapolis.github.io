@@ -70,6 +70,8 @@ Those content checks matter because the pixels alone are the wrong tool for fact
 
 Baselines live per engine (`tests/golden/firefox/`) with no cross-engine fallback. **Firefox is the only engine that launches in-sandbox**; Chromium renders only under an escalation and WebKit fails either way. Cross-engine baselines are therefore possible here, at the cost of one approval per session rather than never. `--update` rewrites baselines and prints them for review — nothing here should accept a baseline that nobody has looked at.
 
+`tools/check-live-cards.py` asks one question from outside, as the last step of `pages.yml`: are the cards the world is looking at the cards that are committed? It fetches the deployed page and compares each card's inlined image byte for byte with `thumbs/<repo>.webp`. No local check can see that state — `check.sh` proves the committed page matches the committed thumbs, and `check.yml` proves those thumbs match what each project nominates — and a stale card is not a broken link, so nothing about a wall that stopped updating looks like a failure. Verified to go red two ways (`observed 2026-12-14`): pointed at a `thumbs/` in which flux-pond's card is replaced by another project's, it names the card and exits 1; and against a page holding no card ids it fails rather than reporting zero comparisons, because a Pages 404 is HTML too and "nothing to check" is not a verdict.
+
 ## Card images
 
 A project nominates the picture its card shows with one inert line in its README:

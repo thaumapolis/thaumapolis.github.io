@@ -129,3 +129,12 @@ jobs:
       # editing this repository.
       - name: Verify every advertised preview URL
         run: python3 tools/generate.py --repos projects --verify-previews-only
+
+      # The page's own pixels, from outside. The preview check above proves every
+      # artifact beside the page is current; this proves the page itself is, by
+      # comparing each card's inlined image with the thumb that was embedded in the
+      # artifact this run deployed. It exists for the state where both are green and
+      # the world still shows the previous page (README.md, "a deploy can be green and
+      # serve the old page"): a stale card is not a broken link, and it never notices.
+      - name: Verify the live page shows the committed card images
+        run: python3 tools/check-live-cards.py --url https://thaumapolis.github.io/
