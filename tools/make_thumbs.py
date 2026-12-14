@@ -391,10 +391,15 @@ def make_one(repos: pathlib.Path, repo: str, out_dir: pathlib.Path) -> str:
     # The budget protects the project's own frame from being tuned for somebody else's front page.
     #
     # Fleet at this write, 2026-12-14, after the crop stopped magnifying: the nineteen cards are
-    # 493,468 B -- 657,957 base64 chars inside an 819,147 B page. Priced at 40,000 each they would
+    # 488,244 B -- 650,992 base64 chars inside an 812,183 B page. Priced at 40,000 each they would
     # be 374 KB cheaper and would not show what each project composed. Dearest: resonance-engine
     # 60,864 (a whole spectrogram), hoar 50,858 and breakline 50,362. Re-check the fleet the next
     # time a card crosses 40 KB.
+    #
+    # Showing a project its own frame was not only cheaper than magnifying a patch of it, on the
+    # one card re-cut since: flux-pond went 20,544 -> 15,320 B when it stopped being a 1024 px
+    # golden blown up to 1162 and became a card painted at 2:1 (`tools/capture-card.mjs` there).
+    # Upscaling buys no detail and costs bits.
     if size > 64_000:
         msg = (
             f"{repo}: thumbnail is {size:,} bytes, over the 64,000 budget. "
