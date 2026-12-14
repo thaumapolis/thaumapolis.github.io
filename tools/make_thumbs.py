@@ -34,32 +34,12 @@ import pathlib
 import re
 import urllib.parse
 
-# px. The widest a thumbnail renders is ~581 CSS px on desktop, so the old
-# 560 was already a slight upscale there; on a 2x phone or Retina display the
-# panel asks for ~1160 device px, and a 560 source is a 2x upscale of a lossy
-# WebP. That double softening -- LANCZOS down to 560, then the browser up to
-# 1160 -- was the visible pixelation/blur on the cards, not the projects.
-#
-# 840 was chosen to cover a 581 CSS px panel. That measurement no longer holds:
-# rendered at 1440 CSS wide and dpr2, the panels are 581 CSS (1162 device px) for
-# cover cards and 496 CSS (993 device px) for the two contain cards, so an 840 px
-# source is upscaled 1.38x and 1.18x -- the double resample this constant exists
-# to prevent.
-THUMB_WIDTH = 840
 QUALITY = 80
 WEBP_METHOD = 6
 
-# Resolution and composition used to be the same number, so sharpening a card
-# necessarily reframed it. They are two now:
-#
-#   CROP_WIDTH   -- how much of the source a card shows, in source px.
-#   ENCODE_WIDTH -- how many px that view is written out at.
-#
-# Pinning the window at the old 840 while encoding at the measured desktop device
-# width makes the cards sharper and moves nothing. Checked per card: with the
-# window pinned, stem/keel/flux-pond keep their exact source rectangle across
-# 840 -> 1162; with the window following the encoder, stem widened from 65.6% to
-# 90.8% of its source width and keel's hull visibly grew in the panel.
+# Composition belongs to the project, resolution to this file. The cutter shows
+# the whole declared frame down to the card's aspect and writes it at no more
+# than ENCODE_WIDTH. It never magnifies: see `_frame`.
 # The aspect ratio a thumb box settles at. The panel has no aspect-ratio of its
 # own -- its height comes from the card's copy -- so this is a measured
 # observation of what the layout produces, used to crop the source close to the
@@ -70,12 +50,18 @@ WEBP_METHOD = 6
 # wide card in phone landscape. 2.0 splits the difference.
 THUMB_ASPECT = 2.0
 
-# The crop window, in source px. Deliberately the historical value: this is the
-# composition every card has always had, and changing it must be its own review.
-CROP_WIDTH = THUMB_WIDTH
 # Widest rendered panel (581 CSS) x dpr2, i.e. the 1162 device px measured on a
-# 1440-wide desktop. Encoded 1:1 with that, narrower panels downsample in the
-# browser instead of this one upscaling 1.38x.
+# 1440-wide desktop. A ceiling rather than a size: a crop narrower than this is
+# written at its own width and named on the console, because magnifying source
+# detail to reach a constant is the softening this constant exists to prevent.
+#
+# The defect this retires, measured 2026-12-14. `CROP_WIDTH` pinned the window at
+# 840 source px so that raising the encode width could not reframe a card, and the
+# consequence was that any source wider than 840 px was shown as an 840 px patch
+# magnified 1.38x. Seven of nineteen cards sat on that path: hoar kept 7% of its
+# 2880 px screenshot, and resonance-engine and keystone -- each captured at exactly
+# 2:1 by its own tools so that nothing would be cut -- were cut to 9% and 18%.
+# Taking the blur off meant taking composition off this file.
 ENCODE_WIDTH = 1162
 ENCODE_HEIGHT = round(ENCODE_WIDTH / THUMB_ASPECT)
 
@@ -188,24 +174,18 @@ def _load_imaging() -> object:
 
 
 def _frame(Image: object, rgb: object, framing: str) -> object:
-    """Return `rgb` at ENCODE_WIDTH x ENCODE_HEIGHT, without distortion.
+    """Return `rgb` framed for the card: undistorted, and never magnified.
 
-    Composition and resolution are deliberately separate:
+      * "letter" fills the card's aspect with the whole frame, padding the short
+        axis with the matte, and writes at ENCODE_WIDTH x ENCODE_HEIGHT;
+      * otherwise the largest window at the card's aspect is taken from the centre
+        of the source -- or from its top, for a frame whose subject is its header
+        -- and written at its own width when that window is narrower than the
+        encoder.
 
-      * the crop window is chosen in *source* coordinates, from CROP_WIDTH, and
-      * the output is always ENCODE_WIDTH x ENCODE_HEIGHT.
-
-    They used to be the same number. `width = min(rgb.width, target_w)` sized the
-    crop window from the output width, so raising the encoded resolution also
-    widened every crop: at 840 -> 1162, stem went from showing 65.6% to 90.8% of
-    its source width and keel's hull visibly grew in the panel. So "sharpen the
-    cards" and "reframe every card" were one change, and neither could be reviewed
-    without the other. Pinning the window to CROP_WIDTH makes the resolution a
-    pure quality knob.
-
-    Never upscales past the source, so a small screenshot cannot be softened into
-    blurriness: if the selected window is smaller than the output, that window is
-    resampled up, which is a genuine upscale of source detail and is reported.
+    Cropping to the card's aspect is all this file decides. How much of a scene to
+    show is composition, and composition belongs to the project that owns the
+    scene: a card that wants a detail shot declares a detail shot.
     """
     target_w = ENCODE_WIDTH
     target_h = ENCODE_HEIGHT
@@ -223,9 +203,8 @@ def _frame(Image: object, rgb: object, framing: str) -> object:
         return canvas
 
     # "center" and "top" differ only in where the window starts vertically.
-    # CROP_WIDTH, not target_w: the window is what is shown, and changing the
-    # encoding must not change it.
-    width = min(rgb.width, CROP_WIDTH)
+    # The window is the whole source, or as much of it as the card's aspect fits.
+    width = rgb.width
     height = round(width / THUMB_ASPECT)
     if height > rgb.height:
         height = rgb.height
@@ -233,8 +212,8 @@ def _frame(Image: object, rgb: object, framing: str) -> object:
     left = (rgb.width - width) // 2
     top = 0 if framing == "top" else (rgb.height - height) // 2
     cropped = rgb.crop((left, top, left + width, top + height))
-    if (cropped.width, cropped.height) != (target_w, target_h):
-        cropped = cropped.resize((target_w, target_h), Image.LANCZOS)
+    if cropped.width > ENCODE_WIDTH:
+        cropped = cropped.resize((ENCODE_WIDTH, ENCODE_HEIGHT), Image.LANCZOS)
     return cropped
 
 
@@ -244,9 +223,10 @@ def framing_note(rgb: object, framing: str) -> str:
     Not a gate. Cropping to the card's aspect is the design, and a 16:10
     screenshot legitimately loses 20% of its height -- refusing that would
     refuse every card the page has ever shown. Two numbers are reported because
-    one cannot be read: kept-area is near 0 for any large screenshot even when
-    the crop is ideal (nebulabrot's 1920x1080 keeps 17% while cutting nothing
-    that matters), and fill says nothing at all about cropping. Read together
+    one cannot be read: kept-area says nothing about whether the frame still
+    holds its subject -- a capture already at the card's aspect keeps 100% of it and
+    a tall one keeps half -- and fill says nothing at all about cropping. Read
+    together
     they identify the one state that is always wrong -- a frame shown small and
     surrounded by bars -- which is why the build names it and nothing else.
 
@@ -254,8 +234,8 @@ def framing_note(rgb: object, framing: str) -> str:
     ("...the spectrum ne", "is an octave") and no output on any run said so,
     because nothing in the build had ever reported how much was being cut.
     """
-    target_w = THUMB_WIDTH
-    target_h = round(THUMB_WIDTH / THUMB_ASPECT)
+    target_w = ENCODE_WIDTH
+    target_h = ENCODE_HEIGHT
     if framing == "letter":
         scale = min(target_w / rgb.width, target_h / rgb.height)
         fill = (rgb.width * scale * rgb.height * scale) / (target_w * target_h)
@@ -264,10 +244,19 @@ def framing_note(rgb: object, framing: str) -> str:
             # captured at or nearer the card's aspect instead.
             return f"letter, whole frame but only {fill * 100:.0f}% of the card (capture nearer {THUMB_ASPECT:.1f}:1)"
         return f"letter, whole frame at {fill * 100:.0f}% of the card"
-    width = min(rgb.width, target_w)
+    width = rgb.width
     height = min(rgb.height, round(width / THUMB_ASPECT))
     kept = (width * height) / (rgb.width * rgb.height)
-    return f"{framing} crop keeps {kept * 100:.0f}% of the source"
+    written = min(width, ENCODE_WIDTH)
+    if written < ENCODE_WIDTH:
+        # Softer than the widest panel on a 2x display. Not a failure -- nothing
+        # on the page draws a card wider than its source, and the scene scan says
+        # so -- but the project owes a card captured at or above ENCODE_WIDTH.
+        return (
+            f"{framing} crop keeps {kept * 100:.0f}% of the source, "
+            f"written at {written} px (under {ENCODE_WIDTH}; capture wider)"
+        )
+    return f"{framing} crop keeps {kept * 100:.0f}% of the source at {written} px"
 
 
 def readme_image(readme: str, repo: str) -> str | None:
@@ -377,6 +366,13 @@ def make_one(repos: pathlib.Path, repo: str, out_dir: pathlib.Path) -> str:
     # 297 KB against a 469 KB page), 52,000 on 2026-12-06, 56,000 on 2026-12-07. Both raises were
     # breakline's fuel map, and each one moved only after the cheaper card had been priced.
     #
+    # 64,000 on 2026-12-14, when the cutter stopped magnifying. Cropping to a fixed 840 px window
+    # had kept a card's byte cost roughly constant while it threw most of the frame away; showing
+    # the frame a project composed costs what that frame costs. Two cards crossed the old cap:
+    # resonance-engine's whole spectrogram at 60,864 B, and hoar's frost -- which was priced back
+    # under it by re-shooting a close-up (that project's tools/capture-card.mjs) rather than by
+    # shipping a softer field.
+    #
     # The two remedies that turned out not to exist, measured 2026-12-07 with this cutter at the
     # shipped framing (`CARD_MINUTE` in that repository's `tools/capture-docs.mjs`):
     #   * A cheaper encode is not free. q80 -> q78 saves 4,698 B and costs a mean per-pixel
@@ -394,12 +390,14 @@ def make_one(repos: pathlib.Path, repo: str, out_dir: pathlib.Path) -> str:
     # -- 490 px in the desktop grid, 350 px on a phone -- the place labels are texture, not text.
     # The budget protects the project's own frame from being tuned for somebody else's front page.
     #
-    # Fleet at this write: breakline is the only card over 40 KB, next are handpress at 36,242
-    # and tidescope at 32,682, and the sixteen cards together are 344,806 B -- 459,744 base64
-    # chars inside a 657,209 B page. Re-check the fleet the next time a card crosses 40 KB.
-    if size > 56_000:
+    # Fleet at this write, 2026-12-14, after the crop stopped magnifying: the nineteen cards are
+    # 493,468 B -- 657,957 base64 chars inside an 819,147 B page. Priced at 40,000 each they would
+    # be 374 KB cheaper and would not show what each project composed. Dearest: resonance-engine
+    # 60,864 (a whole spectrogram), hoar 50,858 and breakline 50,362. Re-check the fleet the next
+    # time a card crosses 40 KB.
+    if size > 64_000:
         msg = (
-            f"{repo}: thumbnail is {size:,} bytes, over the 56,000 budget. "
+            f"{repo}: thumbnail is {size:,} bytes, over the 64,000 budget. "
             f"Source was {source} at {image_path.stat().st_size:,} bytes. "
             "Either the source is enormous or the encoder settings are wrong."
         )
