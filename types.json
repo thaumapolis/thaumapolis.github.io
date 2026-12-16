@@ -1,0 +1,26 @@
+{
+  "profile": "strict minus noImplicitAny and strictNullChecks, target es2022",
+  "projects": {
+    "aurelia": 3,
+    "breakline": 15,
+    "cloudbase": 0,
+    "flux-pond": 6,
+    "handpress": 46,
+    "harmonic-loom": 5,
+    "hoar": 0,
+    "keel": 51,
+    "keystone": 4,
+    "nebulabrot": null,
+    "pressure-well": 12,
+    "quantum-loom": 8,
+    "resonance-engine": 33,
+    "ridgeline": 2,
+    "saltmarsh": 13,
+    "soapfilm": 11,
+    "stem": 12,
+    "straightedge": 20,
+    "termbrot": null,
+    "tidescope": 13
+  },
+  "typescript": "Version 7.0.2"
+}

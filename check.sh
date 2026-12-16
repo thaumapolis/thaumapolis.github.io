@@ -85,6 +85,30 @@ else
   "$RUFF" format --check tools/ || fail "ruff format"
 fi
 
+# Every project's shipped source, read by a compiler. The artifacts are plain
+# JavaScript, so until now nothing between an editor and a browser had ever read
+# them: 277 findings across the org appeared the first time anything did, and the
+# classes they fall into -- a property that was never assigned, a name no module
+# defines, a comparison that cannot hold -- are the ones that break a page.
+#
+# The ratchet is one committed count per project and equality is what passes, so
+# this phase covers the projects that do not yet gate themselves without waiting
+# for them to. It runs here rather than per project because the wall is the one
+# place every advertised artifact is present at once.
+report "types (tsc, ratcheted)"
+if ! "$PYTHON" tools/check-types.py --repos "$REPOS"; then
+  fail "check-types (an artifact does not type-check, or types.json no longer matches what its source says)"
+fi
+
+# The phase above prints numbers, and a number is only evidence if the compiler
+# read something and if the ratchet refuses to move. Both are asserted here, on
+# fixtures, so a check-types.py that silently checks nothing reddens the wall
+# instead of reporting a clean org.
+report "types self-test"
+if ! "$PYTHON" tools/check-types-selftest.py; then
+  fail "check-types-selftest (the types phase cannot prove what it actually checks)"
+fi
+
 # Card images. Deliberately a build-time step whose absence is visible: the
 # generator embeds whatever is committed in thumbs/, so an unregenerated thumb
 # means a card still shows a screenshot the project no longer nominates. Running

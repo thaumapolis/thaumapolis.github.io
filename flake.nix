@@ -61,6 +61,11 @@
             # of ./check.sh are the same command.
             pkgs.python3Packages.pillow
             pkgs.ruff
+            # tools/check-types.py reads every advertised project's shipped source.
+            # One compiler for the whole org, pinned by this flake.lock, is what makes
+            # the counts in types.json mean the same thing here and on a runner; each
+            # project's own dev shell carries its own copy for local work.
+            pkgs.typescript
             # Fonts are part of the rendering environment, so they are declared
             # rather than inherited from the host. Without this, CI renders with
             # whatever the GitHub runner happens to ship and a local machine with
