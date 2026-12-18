@@ -70,14 +70,7 @@ jobs:
       # branch -- because check.sh runs the generator, which orders the page by
       # each project's first commit and refuses a shallow clone.
       - name: Clone every advertised project
-        run: |
-          set -euo pipefail
-          mkdir -p projects
-          for repo in $(python3 tools/generate.py --repos . --print-repos); do
-            branch=$(git ls-remote --symref "https://github.com/thaumapolis/${repo}.git" HEAD | awk '/^ref:/ {sub("refs/heads/", "", $2); print $2}')
-            git clone --branch "${branch}" "https://github.com/thaumapolis/${repo}.git" "projects/${repo}"
-            echo "${branch}" > "projects/${repo}/.default_branch"
-          done
+        run: bash tools/clone-projects.sh
 
       # Print which nixpkgs revision and which browser build are actually being
       # used, then the renderer's own fingerprint. Goldens have passed elsewhere
@@ -113,8 +106,18 @@ jobs:
       # Surface the proof, so the evidence is readable in the log rather than
       # implied by a green tick.
       - name: Show what the offline claim check observed
-        run: python3 -m json.tool < .tmp/offline-proof.json
         if: always()
+        run: |
+          if [[ -s .tmp/offline-proof.json ]]; then
+            python3 -m json.tool < .tmp/offline-proof.json
+          else
+            # The always() used to print "No such file or directory" as the log's last
+            # line whenever an earlier step died, which read as the failure and hid the
+            # cause. Nothing here should ever be able to say more than "the checklist
+            # never reached the offline phase".
+            echo "no offline proof on disk: the checklist never reached that phase."
+            echo "Look up the log for the first failing step; this step is not it."
+          fi
 
       # Only reachable when the goldens disagree, which locally they do not: the
       # same page matches its baselines at 0.02-0.05% here. A runner-vs-container
