@@ -130,6 +130,31 @@ def sources(root: Path) -> list[Path]:
     return sorted(p for p in found if p.is_file())
 
 
+def dirty_src(root: Path) -> list[str]:
+    """The paths `sources()` would read that differ from the project's own commit.
+
+    Observed 2026-12-18: four projects here carried uncommitted edits under
+    `src/` from earlier sessions, and because those edits added imports the code
+    had been missing, the compiler found 45 fewer defects than the same compiler
+    finds in a clone. The ratchet reported "debt repaid" -- true of the tree,
+    false of the repository -- and re-measuring from it wrote a table CI could
+    not reproduce.
+
+    An untracked file counts: a new `*.d.ts` is exactly the kind of seam that
+    makes a project look clean here and dirty in CI. A directory that is not a
+    checkout at all reports nothing, because there is no commit to be off.
+    """
+    ran = subprocess.run(
+        ["git", "-C", str(root), "status", "--porcelain", "--", "src"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if ran.returncode != 0:
+        return []
+    return [line[3:].strip() for line in ran.stdout.splitlines() if line.strip()]
+
+
 def measure(tsc: str, repo: str, root: Path) -> Measurement:
     files = sources(root)
     if not files:
@@ -272,6 +297,28 @@ def main() -> int:
             file=sys.stderr,
         )
         return 1
+
+    uncommitted = {name: dirty_src(args.repos / name) for name in names}
+    uncommitted = {name: paths for name, paths in uncommitted.items() if paths}
+    if uncommitted:
+        print(
+            f"WARNING: {len(uncommitted)} project(s) do not match their own commit, so "
+            f"what is measured here cannot be reproduced from the repository -- CI reads "
+            f"clones, and a fall reported below may be a local edit rather than repaid "
+            f"debt:",
+            file=sys.stderr,
+        )
+        for name, paths in uncommitted.items():
+            print(f"  {name:<18} {', '.join(paths)}", file=sys.stderr)
+        if args.rebaseline:
+            print(
+                f"FAIL: refusing to write {BASELINE} from a tree that is not the "
+                f"repository. Land or stash that work, or measure a clean set:\n"
+                f"  git clone --branch main https://github.com/thaumapolis/NAME.git\n"
+                f"and pass the directory holding those clones with --repos.",
+                file=sys.stderr,
+            )
+            return 1
 
     measured = [measure(tsc, name, args.repos / name) for name in names]
 
