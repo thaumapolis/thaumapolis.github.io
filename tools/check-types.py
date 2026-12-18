@@ -216,13 +216,19 @@ def verdict(
             if (m.findings is not None and allowed is not None and m.findings < allowed)
             else "new findings"
         )
-        lines.append(
-            f"FAIL {m.repo}: {m.findings} finding(s), baseline says {allowed} -- "
-            f"{direction}"
-        )
-        lines.extend(f"  {line}" for line in m.detail[:20])
+        report = [
+            (
+                f"FAIL {m.repo}: {m.findings} finding(s), baseline says {allowed} -- "
+                f"{direction}"
+            )
+        ]
+        report.extend(f"  {line}" for line in m.detail[:20])
         if len(m.detail) > 20:
-            lines.append(f"  ... and {len(m.detail) - 20} more")
+            report.append(f"  ... and {len(m.detail) - 20} more")
+        # One element per project, details inside it: the caller counts these to
+        # say how many projects disagree, and a keel with 15 findings was
+        # reported as 19 of 20 projects because its findings were separate lines.
+        lines.append("\n".join(report))
     for name in sorted(set(recorded) - set(names)):
         lines.append(
             f"FAIL {name}: an entry in {BASELINE} for a project this page no longer "
