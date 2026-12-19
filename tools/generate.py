@@ -233,6 +233,11 @@ _CARD_COMMITS_RE = re.compile(r"<span>\d+ commits</span>")
 # renders a single date for a same-day project and a wider "d Mon – d Mon YYYY"
 # otherwise, and width is exactly what moves pixels here.
 PINNED_CARD_SPAN = "1 Jan 2026"
+# A same-day range is impossible for a masthead spanning twenty projects, so a
+# baseline that shows one reads to a careful viewer as a broken page. It is not the
+# published page: this string reaches only the pinned page the goldens are painted
+# from, and pin_generated_page prints what it pinned on every run so a baseline can
+# be checked against the run that made it.
 PINNED_MASTHEAD_SPAN = "1 Jan 2026 – 1 Jan 2026"
 
 
@@ -1908,8 +1913,10 @@ def pin_generated_page(page: str) -> str:
     whole-document regexes with ``count=n``, which rewrote the first n matches
     wherever they fell and mangled markup that happened to match earlier -- so
     the per-card count check is what makes this safe, and it only means anything
-    once the search space is one card. Masthead numbers, the manifest and every
-    other fact are left exactly as the verified page has them.
+    once the search space is one card. The masthead's two tallies are pinned too, by
+    _pin_masthead, because the masthead sums the very per-project facts the cards
+    print and would drift with them; the manifest and every other fact are left
+    exactly as the verified page has them.
     """
     page = _pin_masthead(page)
     blocks = _CARD_OPENER_RE.split(page)
@@ -1934,6 +1941,11 @@ def pin_generated_page(page: str) -> str:
             )
             raise SystemExit(msg)
         blocks[index] = block
+    print(
+        f"pin: {cards} cards' date text and commit count, and the masthead's total "
+        f"({PINNED_COMMITS} x {cards}) with its date range ({PINNED_MASTHEAD_SPAN}); "
+        "the published page keeps real facts"
+    )
     return "".join(blocks)
 
 
