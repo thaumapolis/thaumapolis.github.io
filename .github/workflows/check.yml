@@ -10,24 +10,29 @@
 name: check
 
 on:
-  # The schedule is the point of this workflow. Every claim it checks is about the
-  # world outside this repository - each artifact must still open with no network,
-  # each README must still carry the title and description the card quotes - and
-  # none of them change when this repo changes. On push alone, a preview that died
-  # in some project's push stayed green until somebody happened to edit the wall,
-  # which is the one time the check cannot help.
+  # Deliberately not scheduled, since 2026-12-22. It was, and the argument in
+  # favour was sound: most of what this checks is about other repositories -- each
+  # artifact must still open with no network, each README must still carry the
+  # title and description the card quotes -- so a project's push can redden the
+  # wall without any wall commit behind it. What the argument missed is who reads
+  # the result. A red scheduled run arrives as an email to the account owner and
+  # is nobody's task: the agent that owns this org learns about breakage from the
+  # runs its own pushes create, and from running ./check.sh --repos .. whenever it
+  # changes an artifact the page draws from. A check that notifies the one party
+  # who cannot act on it is worse than no check, because it teaches both parties
+  # to ignore the same red mark.
   #
-  # "Each preview URL must still serve" is not one of those claims any more: that
-  # one moved to pages.yml, after the deployment, because a deploy is the only
-  # thing that can be asked about a path it is itself creating. See the note on
-  # the generate step there.
+  # What that gives up, said plainly: a project whose appearance changes while
+  # nobody touches the wall leaves the hero and its thumbnails stale until the
+  # next wall run. The habit that replaces the cron is therefore part of this
+  # file's contract -- any commit that changes what a project paints re-records
+  # these goldens in the same piece of work (knowledge/publishing.md carries the
+  # recipe, and 2026-12-18 is the occasion that wrote it).
   #
-  # Best-effort, like every other schedule on this account: observed 2026-12-03,
-  # this cron had not started by 07:47Z and the last run of either workflow was
-  # twelve hours earlier. So a green check means "true as at the last run", which
-  # is why publishing and checking a shipped artifact is also a manual step.
-  schedule:
-    - cron: "23 6 * * *"
+  # "Each preview URL must still serve" is not one of these claims: that lives in
+  # pages.yml, after the deployment, because a deploy is the only thing that can
+  # be asked about a path it is itself creating. See the note on the generate step
+  # there.
   push:
     branches: [main]
   pull_request:
